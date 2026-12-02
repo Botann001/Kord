@@ -90,6 +90,13 @@ import com.example.musikku.ui.common.AlbumArtPlaceholder
 import com.example.musikku.ui.common.SongAlbumArt
 import com.example.musikku.data.local.dao.PlaylistWithCount
 import com.example.musikku.data.local.entity.SongEntity
+import com.example.musikku.ui.theme.MonoGlassBorder
+import com.example.musikku.ui.theme.MonoGlassSurface
+import com.example.musikku.ui.theme.MonoGlassSurfaceActive
+import com.example.musikku.ui.theme.MonoObsidianHigh
+import com.example.musikku.ui.theme.MonoOnAccent
+import com.example.musikku.ui.theme.MonoSilver
+import com.example.musikku.ui.theme.MonoWhiteAccent
 import com.example.musikku.ui.theme.TextMuted
 
 enum class PustakaFilter {
@@ -314,7 +321,7 @@ fun PustakaContent(
                             Icon(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = "Pengaturan",
-                                tint = Color(0xFF67E8A6), // Emerald green persis screenshot
+                                tint = MonoWhiteAccent, // Emerald green persis screenshot
                                 modifier = Modifier.size(26.dp)
                             )
                         }
@@ -368,7 +375,7 @@ fun PustakaContent(
                             Surface(
                                 onClick = { showSortMenu = true },
                                 shape = RoundedCornerShape(50),
-                                color = Color(0xFFD6DEC9), // Sage beige persis screenshot
+                                color = MonoWhiteAccent, // Sage beige persis screenshot
                                 modifier = Modifier.height(38.dp)
                             ) {
                                 Row(
@@ -379,13 +386,13 @@ fun PustakaContent(
                                         text = sortOrder.getDisplayName(),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF1E241A)
+                                        color = MonoOnAccent
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Icon(
                                         imageVector = Icons.Default.KeyboardArrowDown,
                                         contentDescription = "Pilih urutan",
-                                        tint = Color(0xFF1E241A),
+                                        tint = MonoOnAccent,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -396,7 +403,7 @@ fun PustakaContent(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
                                 modifier = Modifier
-                                    .background(Color(0xFF20231D))
+                                    .background(MonoGlassSurface)
                                     .clip(RoundedCornerShape(14.dp))
                             ) {
                                 PustakaSortOrder.values().forEach { order ->
@@ -442,13 +449,13 @@ fun PustakaContent(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (viewMode == PustakaViewMode.LIST) Color(0xFFD6DEC9) else Color(0xFF282C22))
+                                    .background(if (viewMode == PustakaViewMode.LIST) MonoWhiteAccent else Color.Transparent)
                                     .clickable { viewMode = PustakaViewMode.LIST }
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.List,
                                     contentDescription = "Mode Daftar",
-                                    tint = if (viewMode == PustakaViewMode.LIST) Color(0xFF1E241A) else Color.White.copy(alpha = 0.7f),
+                                    tint = if (viewMode == PustakaViewMode.LIST) MonoOnAccent else Color.White.copy(alpha = 0.7f),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -459,13 +466,13 @@ fun PustakaContent(
                                 modifier = Modifier
                                     .size(38.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (viewMode == PustakaViewMode.GRID) Color(0xFFD6DEC9) else Color(0xFF282C22))
+                                    .background(if (viewMode == PustakaViewMode.GRID) MonoWhiteAccent else Color.Transparent)
                                     .clickable { viewMode = PustakaViewMode.GRID }
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.GridView,
                                     contentDescription = "Mode Grid",
-                                    tint = if (viewMode == PustakaViewMode.GRID) Color(0xFF1E241A) else Color.White.copy(alpha = 0.7f),
+                                    tint = if (viewMode == PustakaViewMode.GRID) MonoOnAccent else Color.White.copy(alpha = 0.7f),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -493,7 +500,7 @@ fun PustakaContent(
                         Surface(
                             onClick = { onPlayAll(albumSongs, 0) },
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF23261F),
+                            color = MonoGlassSurface,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -507,7 +514,7 @@ fun PustakaContent(
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFF353A2F)),
+                                        .background(MonoObsidianHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     SongAlbumArt(
@@ -539,7 +546,7 @@ fun PustakaContent(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
                                     contentDescription = null,
-                                    tint = Color(0xFF9EA695),
+                                    tint = MonoSilver,
                                     modifier = Modifier.size(48.dp)
                                 )
                                 Text(
@@ -673,7 +680,7 @@ fun PustakaContent(
             FloatingActionButton(
                 onClick = onCreatePlaylistClick,
                 shape = CircleShape,
-                containerColor = Color(0xFF434A3E), // Olive gelap persis screenshot
+                containerColor = MonoObsidianHigh, // Olive gelap persis screenshot
                 contentColor = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -703,7 +710,7 @@ private fun PustakaFilterChip(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        color = if (isSelected) Color(0xFF383E31) else Color(0xFF22261E),
+        color = if (isSelected) MonoGlassSurfaceActive else MonoGlassSurface,
         modifier = Modifier.height(38.dp)
     ) {
         Box(
@@ -714,7 +721,7 @@ private fun PustakaFilterChip(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isSelected) Color(0xFFD6DEC9) else Color.White.copy(alpha = 0.8f)
+                color = if (isSelected) MonoWhiteAccent else Color.White.copy(alpha = 0.8f)
             )
         }
     }
@@ -736,7 +743,7 @@ private fun PustakaGridCard(
     ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = Color(0xFF383D31), // Kotak gelap persis screenshot
+            color = MonoGlassSurface, // Kotak gelap persis screenshot
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
@@ -748,7 +755,7 @@ private fun PustakaGridCard(
                 Icon(
                     imageVector = item.icon,
                     contentDescription = item.title,
-                    tint = Color(0xFFD6DEC9), // Ikon abu-sage persis screenshot
+                    tint = MonoWhiteAccent, // Ikon abu-sage persis screenshot
                     modifier = Modifier.size(34.dp)
                 )
             }
@@ -783,7 +790,7 @@ private fun PustakaPlaylistGridCard(
     ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = Color(0xFF383D31),
+            color = MonoGlassSurface,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
@@ -795,7 +802,7 @@ private fun PustakaPlaylistGridCard(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
                     contentDescription = playlist.name,
-                    tint = Color(0xFFD6DEC9),
+                    tint = MonoWhiteAccent,
                     modifier = Modifier.size(34.dp)
                 )
             }
@@ -838,13 +845,13 @@ private fun PustakaListRow(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF383D31)),
+                    .background(MonoGlassSurface),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = item.icon,
                     contentDescription = item.title,
-                    tint = Color(0xFFD6DEC9),
+                    tint = MonoWhiteAccent,
                     modifier = Modifier.size(26.dp)
                 )
             }
@@ -916,13 +923,13 @@ private fun PustakaPlaylistListRow(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF353A2F)),
+                    .background(MonoObsidianHigh),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
                     contentDescription = null,
-                    tint = Color(0xFFD6DEC9),
+                    tint = MonoWhiteAccent,
                     modifier = Modifier.size(26.dp)
                 )
             }
@@ -1045,7 +1052,7 @@ private fun SubCategoryDetailView(
             Surface(
                 onClick = onBack,
                 shape = CircleShape,
-                color = Color(0xFF383D31),
+                color = MonoGlassSurface,
                 modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -1065,7 +1072,7 @@ private fun SubCategoryDetailView(
                 Surface(
                     onClick = onRefresh,
                     shape = CircleShape,
-                    color = Color(0xFF383D31),
+                    color = MonoGlassSurface,
                     modifier = Modifier.size(44.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1081,7 +1088,7 @@ private fun SubCategoryDetailView(
                 Surface(
                     onClick = { isSearchVisible = !isSearchVisible },
                     shape = CircleShape,
-                    color = if (isSearchVisible) Color(0xFF67E8A6) else Color(0xFF383D31),
+                    color = if (isSearchVisible) MonoGlassSurfaceActive else MonoGlassSurface,
                     modifier = Modifier.size(44.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -1104,7 +1111,7 @@ private fun SubCategoryDetailView(
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF2E3328),
+                color = MonoObsidianHigh,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
@@ -1118,7 +1125,7 @@ private fun SubCategoryDetailView(
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = null,
-                        tint = Color(0xFFD6DEC9),
+                        tint = MonoWhiteAccent,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -1246,7 +1253,7 @@ private fun SubCategoryDetailView(
                     Surface(
                         onClick = { if (filteredSongs.isNotEmpty()) onShuffleAll(filteredSongs) },
                         shape = RoundedCornerShape(50),
-                        color = Color(0xFF383D31),
+                        color = MonoGlassSurface,
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -1277,7 +1284,7 @@ private fun SubCategoryDetailView(
                         Surface(
                             onClick = { showMoreMenu = true },
                             shape = CircleShape,
-                            color = Color(0xFF383D31),
+                            color = MonoGlassSurface,
                             modifier = Modifier.size(48.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -1348,7 +1355,7 @@ private fun SubCategoryDetailView(
                         Surface(
                             onClick = { showSortMenu = true },
                             shape = RoundedCornerShape(16.dp),
-                            color = Color(0xFFCED6C2),
+                            color = MonoSilver,
                             modifier = Modifier.height(44.dp)
                         ) {
                             Row(
@@ -1391,7 +1398,7 @@ private fun SubCategoryDetailView(
                         Text(
                             text = stringResource(R.string.library_found_count, filteredSongs.size),
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF67E8A6)
+                            color = MonoWhiteAccent
                         )
                     }
                 }
@@ -1475,7 +1482,7 @@ private fun PustakaSongRow(
                 modifier = Modifier
                     .size(50.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF2E3328)),
+                    .background(MonoObsidianHigh),
                 contentAlignment = Alignment.Center
             ) {
                 if (!showPlaceholder) {
@@ -1505,7 +1512,7 @@ private fun PustakaSongRow(
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
                             contentDescription = "Sedang diputar",
-                            tint = Color(0xFF67E8A6),
+                            tint = MonoWhiteAccent,
                             modifier = Modifier.size(26.dp)
                         )
                     }
@@ -1519,7 +1526,7 @@ private fun PustakaSongRow(
                     text = song.title,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (isPlaying) Color(0xFF67E8A6) else Color.White,
+                    color = if (isPlaying) MonoWhiteAccent else Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1528,7 +1535,7 @@ private fun PustakaSongRow(
                         Icon(
                             imageVector = Icons.Default.FileDownloadDone,
                             contentDescription = null,
-                            tint = Color(0xFF67E8A6),
+                            tint = MonoWhiteAccent,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))

@@ -88,7 +88,7 @@ fun CommunityPlaylistDetailSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF161913),
+        containerColor = Color(0xFF111216),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
@@ -121,7 +121,7 @@ fun CommunityPlaylistDetailSheet(
                 // Mozaik 4 Kuadran
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFF23251E),
+                    color = Color(0x14FFFFFF),
                     modifier = Modifier.size(105.dp)
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -212,7 +212,7 @@ fun CommunityPlaylistDetailSheet(
                         Text(
                             text = "${tracks.size} lagu pilihan",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF67E8A6)
+                            color = Color(0xFFF3F4F6)
                         )
                     }
                 }
@@ -230,7 +230,7 @@ fun CommunityPlaylistDetailSheet(
                     enabled = tracks.isNotEmpty(),
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF67E8A6),
+                        containerColor = Color(0xFFF3F4F6),
                         contentColor = Color.Black
                     ),
                     modifier = Modifier.weight(1f)
@@ -245,7 +245,7 @@ fun CommunityPlaylistDetailSheet(
                     enabled = tracks.isNotEmpty(),
                     shape = RoundedCornerShape(50),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF383D31),
+                        containerColor = Color(0x1EFFFFFF),
                         contentColor = Color.White
                     ),
                     modifier = Modifier.weight(1f)
@@ -265,7 +265,7 @@ fun CommunityPlaylistDetailSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = Color(0xFF67E8A6), modifier = Modifier.size(36.dp))
+                        CircularProgressIndicator(color = Color(0xFFF3F4F6), modifier = Modifier.size(36.dp))
                         Spacer(modifier = Modifier.height(12.dp))
                         Text("Memuat lagu komunitas...", color = TextMuted, style = MaterialTheme.typography.bodyMedium)
                     }
@@ -311,7 +311,7 @@ fun CommunityPlaylistDetailSheet(
                                 Text(
                                     text = "${index + 1}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (isCurrentPlaying) Color(0xFF67E8A6) else TextMuted,
+                                    color = if (isCurrentPlaying) Color(0xFFF3F4F6) else TextMuted,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.width(24.dp)
                                 )
@@ -321,7 +321,7 @@ fun CommunityPlaylistDetailSheet(
                                     modifier = Modifier
                                         .size(46.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF282D22)),
+                                        .background(Color(0xFF1F2127)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     SongAlbumArt(
@@ -340,7 +340,7 @@ fun CommunityPlaylistDetailSheet(
                                             Icon(
                                                 imageVector = Icons.Default.PlayArrow,
                                                 contentDescription = null,
-                                                tint = Color(0xFF67E8A6),
+                                                tint = Color(0xFFF3F4F6),
                                                 modifier = Modifier.size(24.dp)
                                             )
                                         }
@@ -355,7 +355,7 @@ fun CommunityPlaylistDetailSheet(
                                         text = track.title,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (isCurrentPlaying) Color(0xFF67E8A6) else Color.White,
+                                        color = if (isCurrentPlaying) Color(0xFFF3F4F6) else Color.White,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

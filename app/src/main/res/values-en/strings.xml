@@ -134,11 +134,13 @@
     <string name="action_shuffle">Shuffle</string>
     <string name="playlist_download_all_offline">Download All Offline (%1$d)</string>
     <string name="playlist_downloading_progress">Downloading %1$d of %2$d songs…</string>
+    <string name="playlist_cancel_all_downloads">Cancel (%1$d)</string>
     <string name="playlist_empty_songs">No songs in this playlist yet.\nAdd songs from the All Songs tab.</string>
     <string name="search_no_matching_songs">No songs matching \"%1$s\"</string>
     <string name="badge_offline">Offline</string>
     <string name="badge_online">Online</string>
     <string name="menu_download_offline">Download Offline</string>
+    <string name="menu_cancel_download">Cancel Download</string>
     <string name="menu_remove_from_playlist">Remove from playlist</string>
     <string name="library_playlists_empty">No playlists yet</string>
     <string name="library_playlists_empty_hint">Tap the + button at the bottom right to create a new playlist.</string>

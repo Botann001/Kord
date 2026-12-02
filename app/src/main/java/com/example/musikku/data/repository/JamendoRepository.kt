@@ -1,8 +1,10 @@
 package com.example.musikku.data.repository
 
 import android.content.Context
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
@@ -137,7 +139,23 @@ class JamendoRepository(
             .addTag("song_${safeId}")
             .build()
 
-        workManager.enqueue(workRequest)
+        workManager.enqueueUniqueWork(
+            "download_song_$safeId",
+            ExistingWorkPolicy.KEEP,
+            workRequest
+        )
+    }
+
+    /**
+     * Batalkan proses pengunduhan WorkManager yang sedang berjalan atau tertunda untuk lagu tertentu.
+     */
+    fun cancelDownload(songId: Long) {
+        workManager.cancelAllWorkByTag("song_$songId")
+        try {
+            NotificationManagerCompat.from(context)
+                .cancel(DownloadSongWorker.notificationIdForSong(songId))
+        } catch (_: Exception) {
+        }
     }
 
     /**

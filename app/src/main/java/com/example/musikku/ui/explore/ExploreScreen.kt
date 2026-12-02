@@ -63,10 +63,12 @@ fun ExploreScreen(
     onYouTubeAddToPlaylist: (YouTubeSearchItemDto) -> Unit,
     onYouTubeToggleFavorite: (YouTubeSearchItemDto) -> Unit = {},
     onYouTubeDownload: (YouTubeSearchItemDto) -> Unit = {},
+    onYouTubeCancelDownload: (YouTubeSearchItemDto) -> Unit = {},
     onYouTubeLoadMore: () -> Unit = {},
     onJamendoSearch: (String) -> Unit,
     onJamendoStream: (JamendoTrackDto) -> Unit,
     onJamendoDownload: (JamendoTrackDto) -> Unit,
+    onJamendoCancelDownload: (JamendoTrackDto) -> Unit = {},
     onJamendoDeleteDownload: (Long) -> Unit,
     onToggleDownloadOnlyWifi: (Boolean) -> Unit,
     recentSearches: List<String> = emptyList(),
@@ -140,7 +142,7 @@ fun ExploreScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(50))
-                            .background(if (currentTab == ExploreSourceTab.YOUTUBE) Color(0xFFBAFF5C) else Color.Transparent)
+                            .background(if (currentTab == ExploreSourceTab.YOUTUBE) Color(0xFFF3F4F6) else Color.Transparent)
                             .clickable { onTabSelected(ExploreSourceTab.YOUTUBE) }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
@@ -158,7 +160,7 @@ fun ExploreScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(50))
-                            .background(if (currentTab == ExploreSourceTab.JAMENDO) Color(0xFFBAFF5C) else Color.Transparent)
+                            .background(if (currentTab == ExploreSourceTab.JAMENDO) Color(0xFFF3F4F6) else Color.Transparent)
                             .clickable { onTabSelected(ExploreSourceTab.JAMENDO) }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
@@ -199,6 +201,7 @@ fun ExploreScreen(
                             onAddToPlaylist = onYouTubeAddToPlaylist,
                             onToggleFavorite = onYouTubeToggleFavorite,
                             onDownload = onYouTubeDownload,
+                            onCancelDownload = onYouTubeCancelDownload,
                             onLoadMore = onYouTubeLoadMore,
                             onOpenSpotifyImportDialog = onOpenSpotifyImportDialog
                         )
@@ -218,6 +221,7 @@ fun ExploreScreen(
                             onSearch = onJamendoSearch,
                             onStream = onJamendoStream,
                             onDownload = onJamendoDownload,
+                            onCancelDownload = onJamendoCancelDownload,
                             onDeleteDownload = onJamendoDeleteDownload,
                             onToggleDownloadOnlyWifi = onToggleDownloadOnlyWifi
                         )

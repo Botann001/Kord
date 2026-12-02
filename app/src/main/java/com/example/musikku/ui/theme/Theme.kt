@@ -31,7 +31,7 @@ private val DarkColorScheme = darkColorScheme(
     onSurfaceVariant = TextMuted,
     surfaceContainerHigh = JetCardHigh,
     outline = JetBorder,
-    outlineVariant = Color(0xFF222522),
+    outlineVariant = Color(0xFF24262C),
     error = ErrorRed,
     onError = Color.White
 )

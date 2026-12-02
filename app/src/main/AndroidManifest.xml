@@ -67,6 +67,11 @@
             </intent-filter>
         </service>
 
+        <!-- Receiver pembatalan unduhan dari notifikasi -->
+        <receiver
+            android:name=".data.worker.DownloadCancelReceiver"
+            android:exported="false" />
+
     </application>
 
 </manifest>

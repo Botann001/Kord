@@ -17,7 +17,9 @@ import com.example.musikku.MainActivity
 import com.example.musikku.appContainer
 import com.example.musikku.data.local.entity.SongEntity
 import com.example.musikku.security.SecurityGuard
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -47,6 +49,9 @@ class DownloadSongWorker(
 
         const val CHANNEL_ID = "musikku_download_channel"
         const val CHANNEL_NAME = "Unduhan Lagu"
+
+        fun notificationIdForSong(songId: Long): Int =
+            (songId.hashCode() and 0x7FFFFFFF).let { if (it == 0) 1001 else it }
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -63,8 +68,9 @@ class DownloadSongWorker(
         }
 
         val notificationManager = NotificationManagerCompat.from(context)
-        val notificationId = (songId.hashCode() and 0x7FFFFFFF).let { if (it == 0) 1001 else it }
+        val notificationId = notificationIdForSong(songId)
         val pendingIntent = createPendingIntent()
+        val cancelPendingIntent = createCancelPendingIntent(songId, notificationId)
 
         createNotificationChannel()
 
@@ -78,11 +84,32 @@ class DownloadSongWorker(
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
+            .addAction(
+                android.R.drawable.ic_menu_close_clear_cancel,
+                "Batal",
+                cancelPendingIntent
+            )
             .setPriority(NotificationCompat.PRIORITY_LOW)
 
         notifySafe(notificationManager, notificationId, notificationBuilder.build())
 
+        var targetFile: File? = null
+        var activeConnection: HttpURLConnection? = null
+        val cancellationHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) {
+                try {
+                    activeConnection?.disconnect()
+                } catch (_: Exception) {
+                }
+            }
+        }
+
         try {
+            if (isStopped) {
+                cancelNotificationSafe(notificationManager, notificationId)
+                return@withContext Result.failure()
+            }
+
             setProgress(workDataOf(KEY_PROGRESS to 0))
 
             // Direktori unduhan musik lokal aplikasi di penyimpanan internal/eksternal app
@@ -112,10 +139,11 @@ class DownloadSongWorker(
             val isMp4OrM4a = downloadUrl.contains("audio/mp4") || downloadUrl.contains("itag=140") ||
                     downloadUrl.contains("itag=139") || downloadUrl.contains("googlevideo.com")
             val extension = if (isMp4OrM4a) "m4a" else "mp3"
-            val targetFile = File(musicDir, "${safeFileName}_$songId.$extension")
+            val destFile = File(musicDir, "${safeFileName}_$songId.$extension")
+            targetFile = destFile
 
             // Proteksi Path Traversal: Cegah penulisan di luar folder unduhan
-            if (!SecurityGuard.validateSafeFilePath(musicDir, targetFile)) {
+            if (!SecurityGuard.validateSafeFilePath(musicDir, destFile)) {
                 showFailureNotification(
                     notificationManager,
                     notificationId,
@@ -140,7 +168,14 @@ class DownloadSongWorker(
                     setRequestProperty("Referer", "https://www.youtube.com/")
                 }
             }
+            activeConnection = connection
             connection.connect()
+
+            if (isStopped) {
+                destFile.delete()
+                cancelNotificationSafe(notificationManager, notificationId)
+                return@withContext Result.failure()
+            }
 
             if (connection.responseCode !in 200..299) {
                 showFailureNotification(
@@ -171,12 +206,12 @@ class DownloadSongWorker(
             var lastMbReported = -1L
 
             connection.inputStream.use { input ->
-                FileOutputStream(targetFile).use { output ->
+                FileOutputStream(destFile).use { output ->
                     val buffer = ByteArray(8 * 1024)
                     var read: Int
                     while (input.read(buffer).also { read = it } != -1) {
                         if (isStopped) {
-                            targetFile.delete()
+                            destFile.delete()
                             cancelNotificationSafe(notificationManager, notificationId)
                             return@withContext Result.failure()
                         }
@@ -209,12 +244,18 @@ class DownloadSongWorker(
                 }
             }
 
+            if (isStopped) {
+                destFile.delete()
+                cancelNotificationSafe(notificationManager, notificationId)
+                return@withContext Result.failure()
+            }
+
             setProgress(workDataOf(KEY_PROGRESS to 100))
 
             // Proteksi Anti-Malware & Anti-Ransomware: Validasi Magic Bytes berkas audio
-            val audioValidation = SecurityGuard.validateAudioMagicBytes(targetFile)
+            val audioValidation = SecurityGuard.validateAudioMagicBytes(destFile)
             if (audioValidation == SecurityGuard.AudioValidationResult.MALICIOUS_EXECUTABLE) {
-                targetFile.delete()
+                destFile.delete()
                 showFailureNotification(
                     notificationManager,
                     notificationId,
@@ -226,7 +267,7 @@ class DownloadSongWorker(
                     workDataOf("error" to "Berkas terdeteksi sebagai muatan berbahaya (Malware) dan telah dimusnahkan.")
                 )
             } else if (audioValidation == SecurityGuard.AudioValidationResult.CORRUPTED_OR_EMPTY) {
-                targetFile.delete()
+                destFile.delete()
                 showFailureNotification(
                     notificationManager,
                     notificationId,
@@ -249,13 +290,13 @@ class DownloadSongWorker(
                 artist = artist,
                 album = album,
                 duration = duration,
-                contentUri = Uri.fromFile(targetFile).toString(), // Menggunakan URI file offline lokal
+                contentUri = Uri.fromFile(destFile).toString(), // Menggunakan URI file offline lokal
                 albumArtUri = albumArtUrl.ifBlank { existingSong?.albumArtUri.orEmpty() },
                 dateAdded = System.currentTimeMillis() / 1000,
-                size = targetFile.length(),
+                size = destFile.length(),
                 source = "DOWNLOADED",
                 isFavorite = existingSong?.isFavorite ?: false,
-                filePath = targetFile.absolutePath
+                filePath = destFile.absolutePath
             )
 
             database.songDao().insertAll(listOf(downloadedSong))
@@ -277,7 +318,14 @@ class DownloadSongWorker(
 
             Result.success()
         } catch (e: Exception) {
+            if (e is CancellationException || isStopped) {
+                targetFile?.delete()
+                cancelNotificationSafe(notificationManager, notificationId)
+                if (e is CancellationException) throw e
+                return@withContext Result.failure()
+            }
             e.printStackTrace()
+            targetFile?.delete()
             showFailureNotification(
                 notificationManager,
                 notificationId,
@@ -286,6 +334,12 @@ class DownloadSongWorker(
                 pendingIntent
             )
             Result.retry()
+        } finally {
+            cancellationHandle?.dispose()
+            try {
+                activeConnection?.disconnect()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -311,6 +365,20 @@ class DownloadSongWorker(
         return PendingIntent.getActivity(
             context,
             0,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun createCancelPendingIntent(songId: Long, notificationId: Int): PendingIntent {
+        val intent = Intent(context, DownloadCancelReceiver::class.java).apply {
+            action = DownloadCancelReceiver.ACTION_CANCEL_DOWNLOAD
+            putExtra(DownloadCancelReceiver.EXTRA_SONG_ID, songId)
+            putExtra(DownloadCancelReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            notificationId,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )

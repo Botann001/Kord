@@ -108,7 +108,7 @@ fun UserProfileAvatar(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .border(1.5.dp, Color(0xFF67E8A6).copy(alpha = 0.8f), CircleShape)
+                    .border(1.5.dp, Color(0xFFE5E7EB).copy(alpha = 0.8f), CircleShape)
             )
         } else {
             val initial = userName.trim().firstOrNull()?.uppercaseChar()
@@ -118,10 +118,10 @@ fun UserProfileAvatar(
                     .fillMaxSize()
                     .background(
                         Brush.linearGradient(
-                            listOf(Color(0xFF1DB954), Color(0xFF0D5A2E))
+                            listOf(Color(0xFF343740), Color(0xFF14151A))
                         )
                     )
-                    .border(1.5.dp, Color(0xFFBAFF5C).copy(alpha = 0.7f), CircleShape)
+                    .border(1.5.dp, Color(0xFFF3F4F6).copy(alpha = 0.7f), CircleShape)
             ) {
                 if (initial != null) {
                     Text(
@@ -164,7 +164,7 @@ fun SpotifyProfileDrawerContent(
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .background(Color(0xFF121412))
+            .background(Color(0xFF090A0D))
             .statusBarsPadding()
             .padding(vertical = 16.dp, horizontal = 18.dp)
             .verticalScroll(rememberScrollState())
@@ -368,7 +368,7 @@ fun EditProfileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E221E),
+        containerColor = Color(0xFF16171B),
         shape = RoundedCornerShape(24.dp),
         title = {
             Text(
@@ -404,7 +404,7 @@ fun EditProfileDialog(
                             .size(28.dp)
                             .clip(CircleShape)
                             .background(ElectricLime)
-                            .border(2.dp, Color(0xFF1E221E), CircleShape)
+                            .border(2.dp, Color(0xFF16171B), CircleShape)
                     ) {
                         Icon(
                             imageVector = Icons.Default.CameraAlt,
@@ -492,7 +492,7 @@ fun ListeningStatsDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1E221E),
+        containerColor = Color(0xFF16171B),
         shape = RoundedCornerShape(24.dp),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -533,7 +533,7 @@ fun ListeningStatsDialog(
                     durationText = listeningStats.weeklyFormatted,
                     subtext = "Rata-rata: ${listeningStats.dailyAverageFormatted} / hari",
                     badgeText = if (isPlaying) "● Live Memutar" else "Tersimpan",
-                    badgeColor = if (isPlaying) ElectricLime else Color(0xFF67E8A6)
+                    badgeColor = if (isPlaying) ElectricLime else Color(0xFFE5E7EB)
                 )
 
                 // 2. Bulan Ini
@@ -708,12 +708,12 @@ private fun StatCardItem(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF67E8A6).copy(alpha = 0.15f))
+                    .background(Color(0xFFE5E7EB).copy(alpha = 0.15f))
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = Color(0xFF67E8A6),
+                    tint = Color(0xFFE5E7EB),
                     modifier = Modifier.size(22.dp)
                 )
             }

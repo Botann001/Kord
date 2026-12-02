@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
@@ -92,6 +93,7 @@ fun JamendoContent(
     onSearch: (String) -> Unit,
     onStream: (JamendoTrackDto) -> Unit,
     onDownload: (JamendoTrackDto) -> Unit,
+    onCancelDownload: (JamendoTrackDto) -> Unit = {},
     onDeleteDownload: (Long) -> Unit,
     onToggleDownloadOnlyWifi: (Boolean) -> Unit
 ) {
@@ -219,7 +221,7 @@ fun JamendoContent(
                             Icon(
                                 imageVector = Icons.Default.History,
                                 contentDescription = null,
-                                tint = Color(0xFFBAFF5C),
+                                tint = Color(0xFFF3F4F6),
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -233,7 +235,7 @@ fun JamendoContent(
                         Text(
                             text = "Hapus Semua",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFBAFF5C),
+                            color = Color(0xFFF3F4F6),
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
@@ -315,7 +317,7 @@ fun JamendoContent(
 
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (isSelected) Color(0xFFBAFF5C) else Color.White.copy(alpha = 0.08f),
+                        color = if (isSelected) Color(0xFFF3F4F6) else Color.White.copy(alpha = 0.08f),
                         border = if (isSelected) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                         modifier = Modifier.clickable {
                             selectedGenre = genre
@@ -375,8 +377,8 @@ fun JamendoContent(
                             checked = downloadOnlyWifi,
                             onCheckedChange = onToggleDownloadOnlyWifi,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color(0xFF163224),
-                                checkedTrackColor = Color(0xFFBAFF5C),
+                                checkedThumbColor = Color(0xFF0A0B0D),
+                                checkedTrackColor = Color(0xFFF3F4F6),
                                 uncheckedThumbColor = Color.White,
                                 uncheckedTrackColor = Color.White.copy(alpha = 0.20f)
                             )
@@ -504,6 +506,9 @@ fun JamendoContent(
                                     ).show()
                                 }
                             },
+                            onCancelDownloadClick = {
+                                onCancelDownload(track)
+                            },
                             onDeleteClick = {
                                 onDeleteDownload(safeId)
                             }
@@ -525,6 +530,7 @@ private fun JamendoTrackCard(
     downloadPercent: Int?,
     onClick: () -> Unit,
     onDownloadClick: () -> Unit,
+    onCancelDownloadClick: () -> Unit = {},
     onDeleteClick: () -> Unit
 ) {
     val rowAlpha = if (isPlayable) 1f else 0.45f
@@ -532,7 +538,7 @@ private fun JamendoTrackCard(
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isPlaying) Color(0x381C4830) else Color.White.copy(alpha = 0.07f)
+            containerColor = if (isPlaying) Color(0x26FFFFFF) else Color.White.copy(alpha = 0.07f)
         ),
         border = BorderStroke(
             if (isPlaying) 1.5.dp else 1.dp,
@@ -597,33 +603,42 @@ private fun JamendoTrackCard(
                 )
             }
 
-            // Tombol Unduh / Hapus / Progress Lingkaran
+            // Tombol Unduh / Batal Unduh / Hapus / Progress Lingkaran
             when {
                 isDownloading -> {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
                         modifier = Modifier.size(42.dp)
                     ) {
-                        if (downloadPercent != null && downloadPercent > 0) {
-                            val progressFloat = (downloadPercent / 100f).coerceIn(0f, 1f)
-                            CircularProgressIndicator(
-                                progress = { progressFloat },
-                                color = MintGreen,
-                                modifier = Modifier.size(28.dp),
-                                strokeWidth = 3.dp
-                            )
-                            Text(
-                                text = "$downloadPercent%",
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MintGreen
-                            )
-                        } else {
-                            CircularProgressIndicator(
-                                color = MintGreen,
-                                modifier = Modifier.size(28.dp),
-                                strokeWidth = 3.dp
-                            )
+                        IconButton(
+                            onClick = onCancelDownloadClick,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (downloadPercent != null && downloadPercent > 0) {
+                                    val progressFloat = (downloadPercent / 100f).coerceIn(0f, 1f)
+                                    CircularProgressIndicator(
+                                        progress = { progressFloat },
+                                        color = MintGreen,
+                                        modifier = Modifier.size(28.dp),
+                                        strokeWidth = 2.5.dp
+                                    )
+                                } else {
+                                    CircularProgressIndicator(
+                                        color = MintGreen,
+                                        modifier = Modifier.size(28.dp),
+                                        strokeWidth = 2.5.dp
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Batalkan unduhan",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -632,7 +647,7 @@ private fun JamendoTrackCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0x381C4830),
+                            color = Color(0x26FFFFFF),
                             border = BorderStroke(1.dp, MintGreen.copy(alpha = 0.5f)),
                             modifier = Modifier.size(42.dp)
                         ) {

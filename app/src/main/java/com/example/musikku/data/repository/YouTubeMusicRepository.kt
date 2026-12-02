@@ -11,8 +11,10 @@ import com.example.musikku.data.remote.youtube.toSongEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -395,7 +397,23 @@ class YouTubeMusicRepository(
             .addTag("song_${song.id}")
             .build()
 
-        WorkManager.getInstance(context).enqueue(workRequest)
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "download_song_${song.id}",
+            ExistingWorkPolicy.KEEP,
+            workRequest
+        )
         Result.success(Unit)
+    }
+
+    /**
+     * Batalkan tugas WorkManager unduhan audio untuk ID lagu tertentu.
+     */
+    fun cancelDownload(songId: Long) {
+        WorkManager.getInstance(context).cancelAllWorkByTag("song_$songId")
+        try {
+            NotificationManagerCompat.from(context)
+                .cancel(DownloadSongWorker.notificationIdForSong(songId))
+        } catch (_: Exception) {
+        }
     }
 }

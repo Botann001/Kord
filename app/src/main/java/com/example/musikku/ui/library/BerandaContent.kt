@@ -1,5 +1,6 @@
 package com.example.musikku.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,14 @@ import com.example.musikku.data.remote.youtube.YouTubeSearchItemDto
 import com.example.musikku.ui.profile.UserProfileAvatar
 import com.example.musikku.ui.spotify.SpotifyChartItem
 import com.example.musikku.ui.spotify.SpotifyChartsSection
+import com.example.musikku.ui.theme.GlassBorder
+import com.example.musikku.ui.theme.GlassSurface
+import com.example.musikku.ui.theme.MonoGlassBorder
+import com.example.musikku.ui.theme.MonoGlassSurface
+import com.example.musikku.ui.theme.MonoGlassSurfaceActive
+import com.example.musikku.ui.theme.MonoObsidianCard
+import com.example.musikku.ui.theme.MonoObsidianHigh
+import com.example.musikku.ui.theme.MonoWhiteAccent
 import com.example.musikku.ui.theme.TextMuted
 
 data class CommunityPlaylist(
@@ -354,7 +363,7 @@ fun BerandaContent(
                         Surface(
                             onClick = onCreatePlaylist,
                             shape = RoundedCornerShape(18.dp),
-                            color = Color(0xFF23251E),
+                            color = MonoGlassSurface,
                             modifier = Modifier.size(136.dp)
                         ) {
                             Column(
@@ -366,13 +375,13 @@ fun BerandaContent(
                                     modifier = Modifier
                                         .size(46.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF67E8A6).copy(alpha = 0.2f)),
+                                        .background(MonoWhiteAccent.copy(alpha = 0.2f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Add,
                                         contentDescription = "Buat Playlist",
-                                        tint = Color(0xFF67E8A6),
+                                        tint = MonoWhiteAccent,
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -392,7 +401,7 @@ fun BerandaContent(
                         Surface(
                             onClick = { onOpenPlaylistDetail(pl) },
                             shape = RoundedCornerShape(18.dp),
-                            color = Color(0xFF23251E),
+                            color = MonoGlassSurface,
                             modifier = Modifier
                                 .width(136.dp)
                                 .height(160.dp)
@@ -407,13 +416,13 @@ fun BerandaContent(
                                         .fillMaxWidth()
                                         .height(90.dp)
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(Color(0xFF33382D)),
+                                        .background(MonoObsidianHigh),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
                                         contentDescription = null,
-                                        tint = Color(0xFF67E8A6),
+                                        tint = MonoWhiteAccent,
                                         modifier = Modifier.size(36.dp)
                                     )
                                 }
@@ -455,7 +464,8 @@ private fun CommunityPlaylistCard(
     ) {
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = Color(0xFF23251E),
+            color = Color(0xFF16171B),
+            border = BorderStroke(1.dp, GlassBorder),
             modifier = Modifier.size(140.dp)
         ) {
             // 4 Kuadran Cover Art Mosaic
@@ -557,7 +567,8 @@ private fun TrendingTrackRowItem(
     Surface(
         onClick = onPlay,
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF1B1E17),
+        color = GlassSurface,
+        border = BorderStroke(1.dp, GlassBorder),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -581,13 +592,13 @@ private fun TrendingTrackRowItem(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF2E3526)),
+                        .background(MonoObsidianHigh),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.MusicNote,
                         contentDescription = null,
-                        tint = Color(0xFF67E8A6)
+                        tint = MonoWhiteAccent
                     )
                 }
             }
@@ -621,7 +632,7 @@ private fun TrendingTrackRowItem(
                 Icon(
                     imageVector = Icons.Default.PlayArrow,
                     contentDescription = "Putar",
-                    tint = Color(0xFF67E8A6)
+                    tint = MonoWhiteAccent
                 )
             }
         }
@@ -639,7 +650,7 @@ private fun QuickLocalSongCard(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF1B1E17),
+        color = MonoGlassSurface,
         modifier = Modifier
             .width(130.dp)
             .height(150.dp)
@@ -656,7 +667,7 @@ private fun QuickLocalSongCard(
                     .clip(RoundedCornerShape(10.dp))
                     .background(
                         Brush.linearGradient(
-                            listOf(Color(0xFF2E3827), Color(0xFF1B2317))
+                            listOf(MonoObsidianHigh, MonoObsidianCard)
                         )
                     ),
                 contentAlignment = Alignment.Center
@@ -664,7 +675,7 @@ private fun QuickLocalSongCard(
                 Icon(
                     imageVector = Icons.Default.MusicNote,
                     contentDescription = null,
-                    tint = Color(0xFF67E8A6),
+                    tint = MonoWhiteAccent,
                     modifier = Modifier.size(32.dp)
                 )
             }

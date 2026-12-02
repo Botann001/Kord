@@ -23,14 +23,18 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -64,6 +68,8 @@ class LibraryViewModel(
     private val _spotifyImportState = MutableStateFlow(SpotifyImportState())
     private val _spotifyAccountState = MutableStateFlow(SpotifyAccountState())
     private val _sortOrder = MutableStateFlow(SongSortOrder.TITLE_AZ)
+    private val pendingDownloadJobs = ConcurrentHashMap<Long, Job>()
+    private val cancelledDownloadIds: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
     private val songsFlow = _searchQuery.flatMapLatest { query ->
         if (query.isBlank()) repository.allSongs
@@ -1053,22 +1059,54 @@ class LibraryViewModel(
      * Mengunduh audio YouTube di latar belakang via WorkManager agar tersimpan secara lokal dan dapat diputar offline.
      */
     fun downloadYouTubeTrack(track: com.example.musikku.data.remote.youtube.YouTubeSearchItemDto) {
-        viewModelScope.launch {
-            val safeId = (track.videoId.hashCode().toLong().let { if (it < 0) -it else it })
-            _youTubeState.update { it.copy(downloadingIds = it.downloadingIds + safeId) }
-            musicController.postUserMessage("Menyiapkan unduhan '${track.title}'...")
-            val result = youTubeMusicRepository.downloadTrack(track)
-            result.onSuccess {
-                musicController.postUserMessage("Mulai mengunduh '${track.title}'...")
-            }.onFailure { err ->
+        val safeId = (track.videoId.hashCode().toLong().let { if (it < 0) -it else it })
+        cancelledDownloadIds.remove(safeId)
+        pendingDownloadJobs.remove(safeId)?.cancel()
+
+        _youTubeState.update { it.copy(downloadingIds = it.downloadingIds + safeId) }
+        musicController.postUserMessage("Menyiapkan unduhan '${track.title}'...")
+
+        val job = viewModelScope.launch {
+            try {
+                val streamResult = youTubeMusicRepository.resolveAudioStream(track)
+                if (!isActive || cancelledDownloadIds.contains(safeId)) {
+                    return@launch
+                }
+                if (streamResult.isFailure) {
+                    _youTubeState.update { it.copy(downloadingIds = it.downloadingIds - safeId) }
+                    musicController.postUserMessage(
+                        "Gagal mengunduh: ${streamResult.exceptionOrNull()?.localizedMessage ?: "Stream tidak tersedia"}"
+                    )
+                    return@launch
+                }
+                val song = streamResult.getOrThrow().copy(
+                    title = track.title,
+                    artist = track.author ?: "YouTube Music",
+                    album = "YouTube Music",
+                    duration = track.lengthSeconds * 1000L,
+                    albumArtUri = track.thumbnailUrl ?: ""
+                )
+                if (!isActive || cancelledDownloadIds.contains(safeId)) {
+                    return@launch
+                }
+                val result = youTubeMusicRepository.enqueueSongDownload(song)
+                result.onSuccess {
+                    musicController.postUserMessage("Mulai mengunduh '${track.title}'...")
+                }.onFailure { err ->
+                    _youTubeState.update { it.copy(downloadingIds = it.downloadingIds - safeId) }
+                    musicController.postUserMessage("Gagal mengunduh: ${err.localizedMessage ?: "Stream tidak tersedia"}")
+                }
+            } catch (_: CancellationException) {
                 _youTubeState.update { it.copy(downloadingIds = it.downloadingIds - safeId) }
-                musicController.postUserMessage("Gagal mengunduh: ${err.localizedMessage ?: "Stream tidak tersedia"}")
+            } finally {
+                pendingDownloadJobs.remove(safeId)
             }
         }
+        pendingDownloadJobs[safeId] = job
     }
 
     /**
-     * Mengunduh lagu yang sedang diputar di NowPlayingSheet (baik YouTube maupun Jamendo).
+     * Mengunduh lagu yang sedang diputar di NowPlayingSheet (baik YouTube, Spotify, maupun Jamendo).
      */
     fun downloadCurrentPlayingSong() {
         val current = musicController.playbackState.value.currentSong ?: return
@@ -1077,8 +1115,7 @@ class LibraryViewModel(
             return
         }
         if (current.source == "YOUTUBE") {
-            val trackDto = current.toYouTubeSearchItemDto()
-            downloadYouTubeTrack(trackDto)
+            downloadPlaylistSongs(listOf(current), singleFeedback = true)
         } else if (current.source == "JAMENDO") {
             val trackDto = JamendoTrackDto(
                 id = current.id.toString(),
@@ -1107,11 +1144,82 @@ class LibraryViewModel(
      * Mengunduh lagu Jamendo di latar belakang via WorkManager.
      */
     fun downloadJamendoTrack(track: JamendoTrackDto) {
-        viewModelScope.launch {
-            val safeId = track.id.toLongOrNull() ?: (track.id.hashCode().toLong().let { if (it < 0) -it else it })
-            _jamendoState.update { it.copy(downloadingIds = it.downloadingIds + safeId) }
-            jamendoRepository.downloadTrack(track)
+        val safeId = track.id.toLongOrNull() ?: (track.id.hashCode().toLong().let { if (it < 0) -it else it })
+        cancelledDownloadIds.remove(safeId)
+        pendingDownloadJobs.remove(safeId)?.cancel()
+
+        _jamendoState.update { it.copy(downloadingIds = it.downloadingIds + safeId) }
+        val job = viewModelScope.launch {
+            try {
+                if (!isActive || cancelledDownloadIds.contains(safeId)) return@launch
+                jamendoRepository.downloadTrack(track)
+            } catch (_: CancellationException) {
+                _jamendoState.update { it.copy(downloadingIds = it.downloadingIds - safeId) }
+            } finally {
+                pendingDownloadJobs.remove(safeId)
+            }
         }
+        pendingDownloadJobs[safeId] = job
+    }
+
+    /**
+     * Batalkan unduhan lagu berdasarkan ID (menghentikan proses resolusi maupun WorkManager).
+     */
+    fun cancelDownload(songId: Long, title: String? = null) {
+        cancelledDownloadIds.add(songId)
+        pendingDownloadJobs.remove(songId)?.cancel()
+        jamendoRepository.cancelDownload(songId)
+
+        val targetSet = setOf(songId)
+        _youTubeState.update { state ->
+            val (ids, progress) = cancelPendingDownloads(state.downloadingIds, state.downloadProgress, targetSet)
+            state.copy(downloadingIds = ids, downloadProgress = progress)
+        }
+        _jamendoState.update { state ->
+            val (ids, progress) = cancelPendingDownloads(state.downloadingIds, state.downloadProgress, targetSet)
+            state.copy(downloadingIds = ids, downloadProgress = progress)
+        }
+
+        val label = if (!title.isNullOrBlank()) "Unduhan '$title' dibatalkan" else "Unduhan dibatalkan"
+        musicController.postUserMessage(label)
+    }
+
+    fun cancelYouTubeDownload(track: com.example.musikku.data.remote.youtube.YouTubeSearchItemDto) {
+        val safeId = (track.videoId.hashCode().toLong().let { if (it < 0) -it else it })
+        cancelDownload(safeId, track.title)
+    }
+
+    fun cancelJamendoDownload(track: JamendoTrackDto) {
+        val safeId = track.id.toLongOrNull() ?: (track.id.hashCode().toLong().let { if (it < 0) -it else it })
+        cancelDownload(safeId, track.name)
+    }
+
+    fun cancelCurrentPlayingDownload() {
+        val current = musicController.playbackState.value.currentSong ?: return
+        cancelDownload(current.id, current.title)
+    }
+
+    fun cancelPlaylistDownloads(songs: List<SongEntity>) {
+        val activeIds = (_youTubeState.value.downloadingIds + _jamendoState.value.downloadingIds +
+            _youTubeState.value.downloadProgress.keys + _jamendoState.value.downloadProgress.keys)
+        val targets = songs.map { it.id }.filter { activeIds.contains(it) }.toSet()
+        if (targets.isEmpty()) return
+
+        targets.forEach { songId ->
+            cancelledDownloadIds.add(songId)
+            pendingDownloadJobs.remove(songId)?.cancel()
+            jamendoRepository.cancelDownload(songId)
+        }
+
+        _youTubeState.update { state ->
+            val (ids, progress) = cancelPendingDownloads(state.downloadingIds, state.downloadProgress, targets)
+            state.copy(downloadingIds = ids, downloadProgress = progress)
+        }
+        _jamendoState.update { state ->
+            val (ids, progress) = cancelPendingDownloads(state.downloadingIds, state.downloadProgress, targets)
+            state.copy(downloadingIds = ids, downloadProgress = progress)
+        }
+        musicController.postUserMessage("Unduhan playlist (${targets.size} lagu) dibatalkan")
     }
 
     /**
@@ -1412,8 +1520,14 @@ class LibraryViewModel(
         }
 
         val targetIds = targets.map { it.id }.toSet()
+        targetIds.forEach { songId ->
+            cancelledDownloadIds.remove(songId)
+            pendingDownloadJobs.remove(songId)?.cancel()
+        }
         _youTubeState.update { it.copy(downloadingIds = it.downloadingIds + targetIds) }
-        if (!singleFeedback) {
+        if (singleFeedback) {
+            musicController.postUserMessage("Menyiapkan unduhan '${targets.first().title}'...")
+        } else {
             musicController.postUserMessage("Menyiapkan unduhan offline untuk ${targets.size} lagu...")
         }
 
@@ -1421,20 +1535,35 @@ class LibraryViewModel(
             val semaphore = Semaphore(3)
             val results = coroutineScope {
                 targets.map { song ->
-                    async {
-                        semaphore.withPermit {
-                            val enqueued = enqueueOnlineSongDownload(song)
-                            if (!enqueued) {
-                                _youTubeState.update { it.copy(downloadingIds = it.downloadingIds - song.id) }
+                    val deferred = async {
+                        try {
+                            semaphore.withPermit {
+                                if (!isActive || cancelledDownloadIds.contains(song.id)) {
+                                    return@withPermit false
+                                }
+                                val enqueued = enqueueOnlineSongDownload(song)
+                                if (!enqueued && !cancelledDownloadIds.contains(song.id)) {
+                                    _youTubeState.update { it.copy(downloadingIds = it.downloadingIds - song.id) }
+                                }
+                                enqueued
                             }
-                            enqueued
+                        } catch (_: CancellationException) {
+                            _youTubeState.update { it.copy(downloadingIds = it.downloadingIds - song.id) }
+                            false
+                        } finally {
+                            pendingDownloadJobs.remove(song.id)
                         }
                     }
+                    pendingDownloadJobs[song.id] = deferred
+                    deferred
                 }.awaitAll()
             }
+            val activeTargetsCount = targets.count { !cancelledDownloadIds.contains(it.id) }
             val enqueuedCount = results.count { it }
-            val failedCount = results.size - enqueuedCount
-            if (failedCount > 0) {
+            val failedCount = (activeTargetsCount - enqueuedCount).coerceAtLeast(0)
+            if (singleFeedback && enqueuedCount > 0) {
+                musicController.postUserMessage("Mulai mengunduh '${targets.first().title}'...")
+            } else if (failedCount > 0) {
                 val msg = if (singleFeedback) {
                     "Gagal mengunduh ${targets.first().title}"
                 } else {
@@ -1446,6 +1575,7 @@ class LibraryViewModel(
     }
 
     private suspend fun enqueueOnlineSongDownload(song: SongEntity): Boolean {
+        if (cancelledDownloadIds.contains(song.id)) return false
         if (song.source == "JAMENDO" && song.contentUri.startsWith("http")) {
             val dto = JamendoTrackDto(
                 id = song.id.toString(),
@@ -1458,10 +1588,12 @@ class LibraryViewModel(
                 audioDownload = song.contentUri,
                 image = song.albumArtUri
             )
+            if (cancelledDownloadIds.contains(song.id)) return false
             jamendoRepository.downloadTrack(dto)
             return true
         }
         val resolved = resolveSongIfNeeded(song) ?: return false
+        if (cancelledDownloadIds.contains(song.id)) return false
         return youTubeMusicRepository.enqueueSongDownload(resolved).isSuccess
     }
 
@@ -1558,6 +1690,17 @@ class LibraryViewModel(
         ): Set<Long> {
             val finishedIds = previousActiveIds - activeProgressMap.keys
             return currentDownloadingIds - finishedIds
+        }
+
+        internal fun cancelPendingDownloads(
+            currentDownloadingIds: Set<Long>,
+            currentProgressMap: Map<Long, Int>,
+            targetSongIds: Set<Long>
+        ): Pair<Set<Long>, Map<Long, Int>> {
+            return Pair(
+                currentDownloadingIds - targetSongIds,
+                currentProgressMap - targetSongIds
+            )
         }
     }
 }

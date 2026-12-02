@@ -81,7 +81,7 @@ fun SpotifyImportSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF131713),
+        containerColor = Color(0xFF111216),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
@@ -238,7 +238,7 @@ fun SpotifyImportSheet(
                     shape = RoundedCornerShape(50),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF1E3825),
+                        containerColor = Color(0xFF1F2127),
                         contentColor = EmeraldSpotify
                     ),
                     modifier = Modifier.weight(1.0f)

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
@@ -78,7 +79,9 @@ fun PlaylistDetailSheet(
     onPlayNext: (SongEntity) -> Unit = {},
     onAddToQueue: (SongEntity) -> Unit = {},
     onDownloadSong: (SongEntity) -> Unit = {},
-    onDownloadAllOffline: (List<SongEntity>) -> Unit = {}
+    onDownloadAllOffline: (List<SongEntity>) -> Unit = {},
+    onCancelDownloadSong: (SongEntity) -> Unit = {},
+    onCancelAllDownloads: (List<SongEntity>) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showRenameDialog by remember { mutableStateOf(false) }
@@ -223,19 +226,44 @@ fun PlaylistDetailSheet(
 
                 if (onlineSongs.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { onDownloadAllOffline(onlineSongs) },
-                        enabled = activeDownloadCount < onlineSongs.size,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (activeDownloadCount > 0) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.playlist_downloading_progress, activeDownloadCount, onlineSongs.size))
-                        } else {
+                    if (activeDownloadCount > 0) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedButton(
+                                onClick = { onDownloadAllOffline(onlineSongs) },
+                                enabled = activeDownloadCount < onlineSongs.size,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.playlist_downloading_progress, activeDownloadCount, onlineSongs.size),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = { onCancelAllDownloads(onlineSongs) }
+                            ) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.menu_cancel_download),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(stringResource(R.string.playlist_cancel_all_downloads, activeDownloadCount))
+                            }
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { onDownloadAllOffline(onlineSongs) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Icon(Icons.Default.Download, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(stringResource(R.string.playlist_download_all_offline, onlineSongs.size))
@@ -341,7 +369,7 @@ fun PlaylistDetailSheet(
                                         Text(
                                             text = stringResource(R.string.badge_offline),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color(0xFF67E8A6)
+                                            color = Color(0xFFF3F4F6)
                                         )
                                     } else if (song.source == "YOUTUBE") {
                                         Text(
@@ -374,20 +402,29 @@ fun PlaylistDetailSheet(
                             if (isDownloading) {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp)
+                                        .clip(CircleShape)
+                                        .clickable { onCancelDownloadSong(song) }
+                                        .padding(6.dp)
                                 ) {
                                     if (progress != null && progress > 0) {
                                         CircularProgressIndicator(
                                             progress = { (progress / 100f).coerceIn(0f, 1f) },
-                                            modifier = Modifier.size(20.dp),
+                                            modifier = Modifier.size(22.dp),
                                             strokeWidth = 2.dp
                                         )
                                     } else {
                                         CircularProgressIndicator(
-                                            modifier = Modifier.size(20.dp),
+                                            modifier = Modifier.size(22.dp),
                                             strokeWidth = 2.dp
                                         )
                                     }
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.menu_cancel_download),
+                                        modifier = Modifier.size(11.dp)
+                                    )
                                 }
                             }
 
@@ -424,7 +461,18 @@ fun PlaylistDetailSheet(
                                             onAddToQueue(song)
                                         }
                                     )
-                                    if (!isOffline && !isDownloading) {
+                                    if (isDownloading) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.menu_cancel_download)) },
+                                            leadingIcon = {
+                                                Icon(Icons.Default.Close, contentDescription = null)
+                                            },
+                                            onClick = {
+                                                showMenu = false
+                                                onCancelDownloadSong(song)
+                                            }
+                                        )
+                                    } else if (!isOffline) {
                                         DropdownMenuItem(
                                             text = { Text(stringResource(R.string.menu_download_offline)) },
                                             leadingIcon = {

@@ -82,7 +82,7 @@ fun SpotifyImportDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = Color(0xFF141714),
+            color = Color(0xFF111216),
             border = BorderStroke(1.dp, EmeraldSpotify.copy(alpha = 0.35f)),
             modifier = Modifier
                 .fillMaxWidth(0.92f)

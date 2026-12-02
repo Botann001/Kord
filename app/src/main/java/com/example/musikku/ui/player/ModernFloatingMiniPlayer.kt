@@ -121,8 +121,8 @@ fun ModernFloatingMiniPlayer(
             .background(
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xD9163224), // Frosted emerald glass
-                        Color(0xCC0E2218)
+                        Color(0xD9141519), // Frosted monochrome smoked glass
+                        Color(0xCC090A0D)
                     )
                 )
             )
@@ -274,8 +274,8 @@ fun ModernFloatingMiniPlayer(
                         .background(
                             brush = Brush.horizontalGradient(
                                 colors = listOf(
-                                    Color(0xFF67E8A6).copy(alpha = 0.7f),
-                                    Color(0xFF67E8A6)
+                                    Color(0xFFD1D5DB).copy(alpha = 0.7f),
+                                    Color.White
                                 )
                             )
                         )

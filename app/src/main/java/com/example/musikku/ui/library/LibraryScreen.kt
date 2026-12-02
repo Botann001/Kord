@@ -110,6 +110,11 @@ import com.example.musikku.ui.theme.GlassSurface
 import com.example.musikku.ui.theme.GlassBorder
 import com.example.musikku.ui.theme.GlassEmeraldActive
 import com.example.musikku.ui.theme.GlassActiveBorder
+import com.example.musikku.ui.theme.MonoGlassBorder
+import com.example.musikku.ui.theme.MonoGlassPill
+import com.example.musikku.ui.theme.MonoGlassSurfaceActive
+import com.example.musikku.ui.theme.MonoObsidianSurface
+import com.example.musikku.ui.theme.MonoWhiteAccent
 import com.example.musikku.ui.player.ModernFloatingMiniPlayer
 import com.example.musikku.ui.player.MeshGradientBackground
 import com.example.musikku.ui.player.rememberArtworkMeshPalette
@@ -396,7 +401,7 @@ fun LibraryScreen(
             drawerState = drawerState,
             drawerContent = {
                 ModalDrawerSheet(
-                    drawerContainerColor = Color(0xFF121412),
+                    drawerContainerColor = MonoObsidianSurface,
                     modifier = Modifier
                         .width(320.dp)
                         .fillMaxHeight()
@@ -589,10 +594,12 @@ fun LibraryScreen(
                                     onYouTubeAddToPlaylist = { track -> pendingYouTubeTrackForPlaylist = track },
                                     onYouTubeToggleFavorite = viewModel::toggleYouTubeFavorite,
                                     onYouTubeDownload = viewModel::downloadYouTubeTrack,
+                                    onYouTubeCancelDownload = viewModel::cancelYouTubeDownload,
                                     onYouTubeLoadMore = viewModel::loadMoreYouTube,
                                     onJamendoSearch = viewModel::searchJamendo,
                                     onJamendoStream = viewModel::playJamendoTrack,
                                     onJamendoDownload = viewModel::downloadJamendoTrack,
+                                    onJamendoCancelDownload = viewModel::cancelJamendoDownload,
                                     onJamendoDeleteDownload = viewModel::deleteDownloadedTrack,
                                     onToggleDownloadOnlyWifi = viewModel::toggleDownloadOnlyWifi,
                                     recentSearches = uiState.recentSearches,
@@ -721,7 +728,9 @@ fun LibraryScreen(
             onPlayNext = viewModel::playNext,
             onAddToQueue = viewModel::addToQueue,
             onDownloadSong = viewModel::downloadPlaylistSong,
-            onDownloadAllOffline = viewModel::downloadAllSongsInPlaylist
+            onDownloadAllOffline = viewModel::downloadAllSongsInPlaylist,
+            onCancelDownloadSong = { viewModel.cancelDownload(it.id, it.title) },
+            onCancelAllDownloads = viewModel::cancelPlaylistDownloads
         )
     }
 
@@ -755,6 +764,12 @@ fun LibraryScreen(
     // Sheet Pemutar Penuh (Now Playing) & Antrean
     if (showNowPlaying && playbackState.currentSong != null) {
         val currentSongId = playbackState.currentSong?.id ?: -1L
+        val isCurrentDownloading = uiState.youTubeState.downloadingIds.contains(currentSongId) ||
+            uiState.jamendoState.downloadingIds.contains(currentSongId) ||
+            uiState.youTubeState.downloadProgress.containsKey(currentSongId) ||
+            uiState.jamendoState.downloadProgress.containsKey(currentSongId)
+        val currentDownloadProgress = uiState.youTubeState.downloadProgress[currentSongId]
+            ?: uiState.jamendoState.downloadProgress[currentSongId] ?: 0
         NowPlayingSheet(
             playbackState = playbackState,
             isFavorite = uiState.favoriteSongIds.contains(currentSongId),
@@ -778,7 +793,10 @@ fun LibraryScreen(
                 viewModel.removeCustomAlbumCover(songId)
             },
             onDeleteSong = { songToDelete = it },
+            isDownloading = isCurrentDownloading,
+            downloadProgress = currentDownloadProgress,
             onDownload = viewModel::downloadCurrentPlayingSong,
+            onCancelDownload = viewModel::cancelCurrentPlayingDownload,
             lyricsState = lyricsState,
             onRetryLyrics = { viewModel.fetchLyrics() }
         )
@@ -817,7 +835,7 @@ fun LibraryScreen(
         androidx.compose.ui.window.Dialog(onDismissRequest = {}) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color(0xFF141714),
+                color = MonoObsidianSurface,
                 border = BorderStroke(1.dp, com.example.musikku.ui.theme.EmeraldSpotify.copy(alpha = 0.35f)),
                 modifier = Modifier.padding(24.dp)
             ) {
@@ -1346,7 +1364,7 @@ private fun SongItem(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isCurrentPlaying) Color(0x381C4830) else Color.White.copy(alpha = 0.07f)
+            containerColor = if (isCurrentPlaying) MonoGlassSurfaceActive else Color.White.copy(alpha = 0.07f)
         ),
         border = if (isCurrentPlaying) {
             BorderStroke(1.5.dp, MintGreen.copy(alpha = 0.85f))
@@ -1689,7 +1707,7 @@ private fun PlaylistsContent(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xFFBAFF5C))
+                        .background(MonoWhiteAccent)
                         .clickable(onClick = onCreateClick)
                         .padding(horizontal = 16.dp, vertical = 9.dp)
                 ) {
@@ -1922,7 +1940,7 @@ private fun ModernBottomNavigationBar(
     ) {
         Surface(
             shape = RoundedCornerShape(32.dp),
-            color = Color(0xD9102218), // Frosted dark emerald glass
+            color = MonoGlassPill, // Frosted dark emerald glass
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
             shadowElevation = 16.dp,
             modifier = Modifier.fillMaxWidth()
@@ -1970,17 +1988,17 @@ private fun BottomNavTabItem(
     onClick: () -> Unit
 ) {
     val animatedBgColor by animateColorAsState(
-        targetValue = if (isSelected) Color(0xFF67E8A6).copy(alpha = 0.18f) else Color.Transparent,
+        targetValue = if (isSelected) MonoWhiteAccent.copy(alpha = 0.18f) else Color.Transparent,
         animationSpec = tween(durationMillis = 250),
         label = "navTabBgColor"
     )
     val animatedBorderColor by animateColorAsState(
-        targetValue = if (isSelected) Color(0xFF67E8A6).copy(alpha = 0.55f) else Color.Transparent,
+        targetValue = if (isSelected) MonoWhiteAccent.copy(alpha = 0.55f) else Color.Transparent,
         animationSpec = tween(durationMillis = 250),
         label = "navTabBorderColor"
     )
     val animatedIconColor by animateColorAsState(
-        targetValue = if (isSelected) Color(0xFF67E8A6) else Color.White.copy(alpha = 0.65f),
+        targetValue = if (isSelected) MonoWhiteAccent else Color.White.copy(alpha = 0.65f),
         animationSpec = tween(durationMillis = 250),
         label = "navTabIconColor"
     )
@@ -2043,7 +2061,7 @@ private fun BottomNavTabItem(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF67E8A6),
+                        color = MonoWhiteAccent,
                         maxLines = 1,
                         softWrap = false
                     )

@@ -236,7 +236,7 @@ fun QueueSheet(
                             Card(
                                 shape = RoundedCornerShape(20.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = Color(0x381C4830)
+                                    containerColor = Color(0x26FFFFFF)
                                 ),
                                 border = BorderStroke(1.5.dp, MintGreen.copy(alpha = 0.85f)),
                                 modifier = Modifier.fillMaxWidth()
@@ -251,7 +251,7 @@ fun QueueSheet(
                                         modifier = Modifier
                                             .size(52.dp)
                                             .clip(RoundedCornerShape(14.dp))
-                                            .background(Color(0xFF163224))
+                                            .background(Color(0xFF16171B))
                                     ) {
                                         SongAlbumArt(
                                             albumArtUri = currentSong.albumArtUri,
@@ -350,7 +350,7 @@ fun QueueSheet(
                 // ─── Bottom Floating Action Bar Sesuai Image 2 ───────────────────
                 Surface(
                     shape = RoundedCornerShape(32.dp),
-                    color = Color(0xD9102218),
+                    color = Color(0xD90D0E12),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -366,7 +366,7 @@ fun QueueSheet(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(50))
-                                .background(Color(0xFFBAFF5C))
+                                .background(Color(0xFFF3F4F6))
                                 .clickable(onClick = onShuffleQueue)
                                 .padding(vertical = 12.dp)
                         ) {

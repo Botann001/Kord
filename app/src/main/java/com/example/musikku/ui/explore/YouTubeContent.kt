@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
@@ -108,6 +109,7 @@ fun YouTubeContent(
     onAddToPlaylist: (YouTubeSearchItemDto) -> Unit,
     onToggleFavorite: (YouTubeSearchItemDto) -> Unit = {},
     onDownload: (YouTubeSearchItemDto) -> Unit = {},
+    onCancelDownload: (YouTubeSearchItemDto) -> Unit = {},
     onLoadMore: () -> Unit = {},
     onOpenSpotifyImportDialog: () -> Unit = {}
 ) {
@@ -225,8 +227,8 @@ fun YouTubeContent(
             ) {
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = Color(0xFF1DB954).copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, Color(0xFF1DB954).copy(alpha = 0.35f)),
+                    color = Color.White.copy(alpha = 0.09f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                     modifier = Modifier.clickable { onOpenSpotifyImportDialog() }
                 ) {
                     Row(
@@ -235,7 +237,7 @@ fun YouTubeContent(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color(0xFF1DB954),
+                            color = Color.White.copy(alpha = 0.90f),
                             modifier = Modifier.size(16.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -252,7 +254,7 @@ fun YouTubeContent(
                             text = stringResource(R.string.explore_import_spotify),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1DB954)
+                            color = Color(0xFFF3F4F6)
                         )
                     }
                 }
@@ -372,7 +374,7 @@ fun YouTubeContent(
 
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (isSelected) Color(0xFFBAFF5C) else Color.White.copy(alpha = 0.08f),
+                        color = if (isSelected) Color(0xFFF3F4F6) else Color.White.copy(alpha = 0.08f),
                         border = if (isSelected) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                         modifier = Modifier.clickable {
                             selectedGenre = genre
@@ -568,7 +570,8 @@ fun YouTubeContent(
                             onAddToQueue = { onAddToQueue(item) },
                             onAddToPlaylist = { onAddToPlaylist(item) },
                             onToggleFavorite = { onToggleFavorite(item) },
-                            onDownload = { onDownload(item) }
+                            onDownload = { onDownload(item) },
+                            onCancelDownload = { onCancelDownload(item) }
                         )
                     }
                 }
@@ -646,14 +649,15 @@ fun YouTubeTrackCard(
     onAddToQueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onToggleFavorite: () -> Unit = {},
-    onDownload: () -> Unit = {}
+    onDownload: () -> Unit = {},
+    onCancelDownload: () -> Unit = {}
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isCurrentlyPlaying) Color(0x381C4830) else Color.White.copy(alpha = 0.07f)
+            containerColor = if (isCurrentlyPlaying) Color(0x26FFFFFF) else Color.White.copy(alpha = 0.07f)
         ),
         border = BorderStroke(
             if (isCurrentlyPlaying) 1.5.dp else 1.dp,
@@ -675,7 +679,7 @@ fun YouTubeTrackCard(
                 modifier = Modifier
                     .size(68.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF202220))
+                    .background(Color(0xFF191B20))
             ) {
                 AsyncImage(
                     model = track.thumbnailUrl,
@@ -753,14 +757,14 @@ fun YouTubeTrackCard(
                     // Pill Badge "YT Music"
                     Surface(
                         shape = RoundedCornerShape(4.dp),
-                        color = Color(0xFF281C1C)
+                        color = Color(0x18FFFFFF)
                     ) {
                         Text(
                             text = "YT Music",
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFFF6666),
+                            color = Color(0xFFE5E7EB),
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                         )
                     }
@@ -769,7 +773,7 @@ fun YouTubeTrackCard(
                     if (isDownloaded) {
                         Surface(
                             shape = RoundedCornerShape(4.dp),
-                            color = Color(0xFF1B2E1B)
+                            color = Color(0x1EFFFFFF)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -808,10 +812,14 @@ fun YouTubeTrackCard(
                 )
             }
 
-            // Aksi: Unduh / Loading Stream / Tombol Play
+            // Aksi: Unduh / Batal Unduh / Loading Stream / Tombol Play
             if (isDownloading) {
                 Box(
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .clickable { onCancelDownload() },
                     contentAlignment = Alignment.Center
                 ) {
                     if (downloadProgress > 0) {
@@ -820,16 +828,22 @@ fun YouTubeTrackCard(
                             color = ElectricLime,
                             trackColor = Color(0xFF2A2D2A),
                             strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     } else {
                         CircularProgressIndicator(
                             color = ElectricLime,
                             trackColor = Color(0xFF2A2D2A),
                             strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(26.dp)
                         )
                     }
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Batalkan unduhan",
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
                 }
             } else if (isLoadingStream) {
                 CircularProgressIndicator(
@@ -845,7 +859,7 @@ fun YouTubeTrackCard(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(if (isCurrentlyPlaying) ElectricLime else Color(0xFF262826))
+                        .background(if (isCurrentlyPlaying) ElectricLime else Color(0xFF1F2127))
                 ) {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
@@ -869,7 +883,7 @@ fun YouTubeTrackCard(
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
-                    modifier = Modifier.background(Color(0xFF202220))
+                    modifier = Modifier.background(Color(0xFF16171B))
                 ) {
                     DropdownMenuItem(
                         text = { Text("Putar Sekarang", color = Color.White) },
@@ -905,7 +919,8 @@ fun YouTubeTrackCard(
                             Text(
                                 when {
                                     isDownloaded -> "Tersimpan di Lokal (Offline)"
-                                    isDownloading -> "Sedang Mengunduh ($downloadProgress%)..."
+                                    isDownloading && downloadProgress > 0 -> "Batalkan Unduhan ($downloadProgress%)"
+                                    isDownloading -> "Batalkan Unduhan"
                                     else -> "Download Lagu (Simpan Offline)"
                                 },
                                 color = Color.White
@@ -913,15 +928,26 @@ fun YouTubeTrackCard(
                         },
                         leadingIcon = {
                             Icon(
-                                if (isDownloaded) Icons.Default.DownloadDone else Icons.Default.Download,
+                                when {
+                                    isDownloaded -> Icons.Default.DownloadDone
+                                    isDownloading -> Icons.Default.Close
+                                    else -> Icons.Default.Download
+                                },
                                 contentDescription = null,
-                                tint = if (isDownloaded) ElectricLime else Color(0xFFCCCCCC)
+                                tint = when {
+                                    isDownloaded || isDownloading -> ElectricLime
+                                    else -> Color(0xFFCCCCCC)
+                                }
                             )
                         },
-                        enabled = !isDownloaded && !isDownloading,
+                        enabled = !isDownloaded,
                         onClick = {
                             menuExpanded = false
-                            onDownload()
+                            if (isDownloading) {
+                                onCancelDownload()
+                            } else {
+                                onDownload()
+                            }
                         }
                     )
                     DropdownMenuItem(

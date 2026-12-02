@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -16,9 +17,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -39,13 +44,13 @@ import kotlin.math.sin
 
 /**
  * Palet warna fallback ketika artwork tidak tersedia atau gagal dimuat.
- * Warna dark elegan dengan hint warna musik ambient.
+ * Nuansa Monochrome Glassmorphism (obsidian & perak lembut, saturasi nol).
  */
 private val FallbackColors = listOf(
-    Color(0xFF15482D), // Rich dark emerald
-    Color(0xFF0F3222), // Deep forest green
-    Color(0xFF281838), // Deep purple / amethyst accent
-    Color(0xFF102822), // Obsidian teal
+    Color(0xFF101010), // Pure obsidian black (saturation == 0)
+    Color(0xFF2C2C2C), // Smoked silver highlight
+    Color(0xFF181818), // Deep monochrome slate
+    Color(0xFF3A3A3A), // Frosted steel shimmer
 )
 
 private val meshPaletteCache = android.util.LruCache<String, List<Color>>(64)
@@ -133,49 +138,118 @@ fun MeshGradientBackground(
         )
     }
 
-    Canvas(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .graphicsLayer {
-                scaleX = 1.35f
-                scaleY = 1.35f
-            }
-            .blur(64.dp)
+            .clipToBounds()
     ) {
-        val drift = phase.value
-        drawRect(baseColor.value)
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.35f
+                    scaleY = 1.35f
+                }
+                .blur(64.dp)
+        ) {
+            val drift = phase.value
+            drawRect(baseColor.value)
 
-        animatedColors.forEachIndexed { index, colorState ->
-            val color = colorState.value
-            val anchor = BlobAnchors[index]
-            val speed = BlobSpeeds[index]
-            val center = Offset(
-                x = (anchor.x + 0.16f * cos(drift * speed + index * 1.7f)) * size.width,
-                y = (anchor.y + 0.16f * sin(drift * speed * 0.9f + index * 2.3f)) * size.height
-            )
-            val radius = size.maxDimension * 0.65f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(color.copy(alpha = 0.85f), color.copy(alpha = 0f)),
-                    center = center,
-                    radius = radius
-                ),
-                radius = radius,
-                center = center
-            )
+            animatedColors.forEachIndexed { index, colorState ->
+                val color = colorState.value
+                val anchor = BlobAnchors[index]
+                val speed = BlobSpeeds[index]
+                val center = Offset(
+                    x = (anchor.x + 0.16f * cos(drift * speed + index * 1.7f)) * size.width,
+                    y = (anchor.y + 0.16f * sin(drift * speed * 0.9f + index * 2.3f)) * size.height
+                )
+                val radius = size.maxDimension * 0.65f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(color.copy(alpha = 0.85f), color.copy(alpha = 0f)),
+                        center = center,
+                        radius = radius
+                    ),
+                    radius = radius,
+                    center = center
+                )
+            }
         }
 
-        // Overlay scrim gelap lembut agar teks dan tombol kontrol di atasnya selalu tajam & terbaca
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    Color.Black.copy(alpha = 0.25f),
-                    Color.Black.copy(alpha = 0.70f)
+        // Lapisan kapsul kaca vertikal halus (Monochrome Glassmorphism) + scrim keterbacaan
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Black.copy(alpha = 0.22f),
+                        Color.Black.copy(alpha = 0.64f)
+                    )
                 )
             )
-        )
+
+            val strokeWidth = 1.dp.toPx()
+            GlassCapsules.forEach { capsule ->
+                val left = size.width * capsule.xFraction
+                val top = size.height * capsule.topFraction
+                val width = size.width * capsule.widthFraction
+                val height = size.height * capsule.heightFraction
+                val radius = CornerRadius(width / 2f, width / 2f)
+                val fillColors = if (capsule.glowAtBottom) {
+                    listOf(Color.White.copy(alpha = 0.01f), Color.White.copy(alpha = capsule.peakAlpha))
+                } else {
+                    listOf(Color.White.copy(alpha = capsule.peakAlpha), Color.White.copy(alpha = 0.01f))
+                }
+                val strokeColors = if (capsule.glowAtBottom) {
+                    listOf(Color.White.copy(alpha = 0.02f), Color.White.copy(alpha = capsule.borderAlpha))
+                } else {
+                    listOf(Color.White.copy(alpha = capsule.borderAlpha), Color.White.copy(alpha = 0.02f))
+                }
+
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = fillColors,
+                        startY = top,
+                        endY = top + height
+                    ),
+                    topLeft = Offset(left, top),
+                    size = Size(width, height),
+                    cornerRadius = radius
+                )
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = strokeColors,
+                        startY = top,
+                        endY = top + height
+                    ),
+                    topLeft = Offset(left, top),
+                    size = Size(width, height),
+                    cornerRadius = radius,
+                    style = Stroke(width = strokeWidth)
+                )
+            }
+        }
     }
 }
+
+private data class GlassCapsuleSpec(
+    val xFraction: Float,
+    val topFraction: Float,
+    val widthFraction: Float,
+    val heightFraction: Float,
+    val peakAlpha: Float,
+    val borderAlpha: Float,
+    val glowAtBottom: Boolean
+)
+
+private val GlassCapsules = listOf(
+    GlassCapsuleSpec(0.05f, -0.06f, 0.16f, 0.56f, 0.055f, 0.12f, glowAtBottom = true),
+    GlassCapsuleSpec(0.27f, 0.02f, 0.14f, 0.34f, 0.045f, 0.11f, glowAtBottom = true),
+    GlassCapsuleSpec(0.49f, -0.08f, 0.14f, 0.62f, 0.065f, 0.14f, glowAtBottom = true),
+    GlassCapsuleSpec(0.57f, 0.18f, 0.14f, 0.48f, 0.05f, 0.11f, glowAtBottom = false),
+    GlassCapsuleSpec(0.77f, -0.05f, 0.15f, 0.38f, 0.06f, 0.13f, glowAtBottom = true),
+    GlassCapsuleSpec(0.35f, 0.42f, 0.15f, 0.54f, 0.05f, 0.11f, glowAtBottom = false),
+    GlassCapsuleSpec(0.64f, 0.68f, 0.14f, 0.38f, 0.06f, 0.13f, glowAtBottom = false),
+)
 
 private const val DriftRadians = (PI * 0.45f).toFloat()
 

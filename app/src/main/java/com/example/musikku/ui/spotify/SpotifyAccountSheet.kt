@@ -113,7 +113,7 @@ fun SpotifyAccountSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color(0xFF141714),
+        containerColor = Color(0xFF111216),
         scrimColor = Color.Black.copy(alpha = 0.65f),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         modifier = modifier
@@ -182,7 +182,7 @@ fun SpotifyAccountSheet(
                     item {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = Color(0xFF1E241E),
+                            color = Color(0xFF16171B),
                             border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldSpotify.copy(alpha = 0.3f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -296,7 +296,7 @@ fun SpotifyAccountSheet(
                     item {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
-                            color = Color(0xFF1E211E),
+                            color = Color(0xFF16171B),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -404,7 +404,7 @@ fun SpotifyAccountSheet(
                             val isSyncingThis = accountState.syncingPlaylistId == pl.id
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF1E211E),
+                                color = Color(0xFF16171B),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -417,7 +417,7 @@ fun SpotifyAccountSheet(
                                         modifier = Modifier
                                             .size(46.dp)
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(Color(0xFF2A2E2A)),
+                                            .background(Color(0xFF1F2127)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         if (!pl.coverUrl.isNullOrBlank()) {
@@ -511,7 +511,7 @@ fun SpotifyAccountSheet(
                     // Hero Banner Penjelasan
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = Color(0xFF1B221B),
+                        color = Color(0xFF191B20),
                         border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldSpotify.copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -588,7 +588,7 @@ fun SpotifyAccountSheet(
                             // Kartu Panduan Client ID
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFF161F17),
+                                color = Color(0xFF141519),
                                 border = BorderStroke(1.dp, EmeraldSpotify.copy(alpha = 0.25f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {

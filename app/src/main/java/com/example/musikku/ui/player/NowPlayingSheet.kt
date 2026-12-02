@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
@@ -118,7 +119,10 @@ fun NowPlayingSheet(
     onUpdateAlbumCover: (Long, Uri) -> Unit = { _, _ -> },
     onRemoveAlbumCover: (Long) -> Unit = {},
     onDeleteSong: (SongEntity) -> Unit = {},
+    isDownloading: Boolean = false,
+    downloadProgress: Int = 0,
     onDownload: () -> Unit = {},
+    onCancelDownload: () -> Unit = {},
     lyricsState: com.example.musikku.data.remote.lyrics.LyricsUiState = com.example.musikku.data.remote.lyrics.LyricsUiState.Idle,
     onRetryLyrics: () -> Unit = {}
 ) {
@@ -287,7 +291,7 @@ fun NowPlayingSheet(
                             .clip(RoundedCornerShape(32.dp))
                             .background(
                                 brush = Brush.verticalGradient(
-                                    listOf(Color(0xFF26B06E), Color(0xFF147547))
+                                    listOf(Color(0xFF23252C), Color(0xFF121318))
                                 )
                             )
                             .clickable {
@@ -318,7 +322,7 @@ fun NowPlayingSheet(
                 // ─── 3. Kartu Kaca Frosted Bawah (Container Card Sesuai Image 5) ────────
                 Surface(
                     shape = RoundedCornerShape(32.dp),
-                    color = Color(0xD910241A),
+                    color = Color(0xD90D0E12),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -394,7 +398,7 @@ fun NowPlayingSheet(
                                 },
                                 colors = SliderDefaults.colors(
                                     thumbColor = Color.White,
-                                    activeTrackColor = Color(0xFF67E8A6),
+                                    activeTrackColor = Color(0xFFF3F4F6),
                                     inactiveTrackColor = Color.White.copy(alpha = 0.20f)
                                 ),
                                 modifier = Modifier.fillMaxWidth()
@@ -429,7 +433,7 @@ fun NowPlayingSheet(
                                 Icon(
                                     imageVector = Icons.Default.Shuffle,
                                     contentDescription = "Acak Lagu",
-                                    tint = if (playbackState.isShuffleEnabled) Color(0xFF67E8A6) else Color.White.copy(alpha = 0.8f),
+                                    tint = if (playbackState.isShuffleEnabled) Color(0xFFF3F4F6) else Color.White.copy(alpha = 0.8f),
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
@@ -446,7 +450,7 @@ fun NowPlayingSheet(
                             // Tombol Play/Pause Besar Warna Mint Green Bercahaya (Sesuai Image 5)
                             Surface(
                                 shape = CircleShape,
-                                color = Color(0xFF67E8A6),
+                                color = Color(0xFFF3F4F6),
                                 shadowElevation = 14.dp,
                                 modifier = Modifier.size(72.dp)
                             ) {
@@ -471,7 +475,7 @@ fun NowPlayingSheet(
 
                             IconButton(onClick = onToggleRepeat, modifier = Modifier.size(42.dp)) {
                                 val repeatIcon = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
-                                val repeatTint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) Color(0xFF67E8A6) else Color.White.copy(alpha = 0.8f)
+                                val repeatTint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) Color(0xFFF3F4F6) else Color.White.copy(alpha = 0.8f)
                                 Icon(
                                     imageVector = repeatIcon,
                                     contentDescription = "Ulangi Lagu",
@@ -508,15 +512,24 @@ fun NowPlayingSheet(
                                 modifier = Modifier.weight(1f)
                             )
 
-                            // Pill 3: Offline / Download
+                            // Pill 3: Offline / Download / Batal Unduh
                             val isDownloadedOrLocal = song.source == "DOWNLOADED" || song.source == "LOCAL"
                             NowPlayingActionPill(
-                                icon = if (isDownloadedOrLocal) Icons.Default.DownloadDone else Icons.Default.Download,
-                                label = if (isDownloadedOrLocal) "Offline" else "Download",
-                                isActive = isDownloadedOrLocal,
+                                icon = when {
+                                    isDownloadedOrLocal -> Icons.Default.DownloadDone
+                                    isDownloading -> Icons.Default.Close
+                                    else -> Icons.Default.Download
+                                },
+                                label = when {
+                                    isDownloadedOrLocal -> "Offline"
+                                    isDownloading -> if (downloadProgress > 0) "Batal $downloadProgress%" else "Batal"
+                                    else -> "Download"
+                                },
+                                isActive = isDownloadedOrLocal || isDownloading,
                                 onClick = {
-                                    if (!isDownloadedOrLocal) {
-                                        onDownload()
+                                    when {
+                                        isDownloading -> onCancelDownload()
+                                        !isDownloadedOrLocal -> onDownload()
                                     }
                                 },
                                 modifier = Modifier.weight(1f)
@@ -624,10 +637,10 @@ private fun NowPlayingActionPill(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = if (isActive) Color(0x381C4830) else Color.White.copy(alpha = 0.08f),
+        color = if (isActive) Color(0x26FFFFFF) else Color.White.copy(alpha = 0.08f),
         border = BorderStroke(
             1.dp,
-            if (isActive) Color(0xFF67E8A6).copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f)
+            if (isActive) Color(0xFFF3F4F6).copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f)
         ),
         modifier = modifier
     ) {
@@ -639,7 +652,7 @@ private fun NowPlayingActionPill(
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (isActive) Color(0xFF67E8A6) else Color.White,
+                tint = if (isActive) Color(0xFFF3F4F6) else Color.White,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -647,7 +660,7 @@ private fun NowPlayingActionPill(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isActive) Color(0xFF67E8A6) else Color.White,
+                color = if (isActive) Color(0xFFF3F4F6) else Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

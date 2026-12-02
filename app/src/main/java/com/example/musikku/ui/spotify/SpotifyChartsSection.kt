@@ -71,8 +71,8 @@ val defaultSpotifyCharts = listOf(
         description = "Update harian lagu paling sering diputar di Indonesia",
         coverUrl = "https://charts-images.scdn.co/assets/locale_en/regional/daily/region_id_default.jpg",
         badgeText = "NO. 1 INDONESIA",
-        primaryColor = Color(0xFF1DB954),
-        secondaryColor = Color(0xFF0C3D1B)
+        primaryColor = Color(0xFF2B2E35),
+        secondaryColor = Color(0xFF121316)
     ),
     SpotifyChartItem(
         id = "37i9dQZF1DXa2EiKmMLhFD",
@@ -335,7 +335,7 @@ fun SpotifyChartCard(
     ) {
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = Color(0xFF1E211E),
+            color = Color(0x14FFFFFF),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(152.dp)
@@ -350,7 +350,7 @@ fun SpotifyChartCard(
                                 colors = listOf(
                                     chart.primaryColor.copy(alpha = 0.45f),
                                     chart.secondaryColor,
-                                    Color(0xFF121412)
+                                    Color(0xFF0D0E12)
                                 )
                             )
                         )

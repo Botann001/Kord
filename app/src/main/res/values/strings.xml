@@ -134,11 +134,13 @@
     <string name="action_shuffle">Acak</string>
     <string name="playlist_download_all_offline">Unduh Semua Offline (%1$d)</string>
     <string name="playlist_downloading_progress">Mengunduh %1$d dari %2$d lagu…</string>
+    <string name="playlist_cancel_all_downloads">Batal (%1$d)</string>
     <string name="playlist_empty_songs">Belum ada lagu di playlist ini.\nTambahkan lagu dari tab Semua Lagu.</string>
     <string name="search_no_matching_songs">Tidak ada lagu yang cocok dengan \"%1$s\"</string>
     <string name="badge_offline">Offline</string>
     <string name="badge_online">Online</string>
     <string name="menu_download_offline">Unduh Offline</string>
+    <string name="menu_cancel_download">Batalkan Unduhan</string>
     <string name="menu_remove_from_playlist">Hapus dari playlist</string>
     <string name="library_playlists_empty">Belum ada daftar putar</string>
     <string name="library_playlists_empty_hint">Ketuk tombol + di kanan bawah untuk membuat playlist baru.</string>

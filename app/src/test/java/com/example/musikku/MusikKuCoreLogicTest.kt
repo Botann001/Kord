@@ -4,6 +4,7 @@ import com.example.musikku.data.local.entity.SongEntity
 import com.example.musikku.data.preferences.SettingsRepository
 import com.example.musikku.data.repository.SpotifyLinkType
 import com.example.musikku.data.repository.SpotifyRepository
+import com.example.musikku.data.worker.DownloadSongWorker
 import com.example.musikku.ui.library.AppBottomTab
 import com.example.musikku.ui.library.LibraryViewModel
 import com.example.musikku.ui.library.TabBackStackHelper
@@ -124,6 +125,24 @@ class MusikKuCoreLogicTest {
             activeProgressMap = activeNow
         )
         assertEquals(setOf(20L, 30L), updated)
+    }
+
+    @Test
+    fun cancelPendingDownloads_removesTargetedIdsAndProgressEntries() {
+        val (ids, progress) = LibraryViewModel.cancelPendingDownloads(
+            currentDownloadingIds = setOf(10L, 20L, 30L),
+            currentProgressMap = mapOf(10L to 40, 20L to 75, 30L to 5),
+            targetSongIds = setOf(10L, 30L)
+        )
+        assertEquals(setOf(20L), ids)
+        assertEquals(mapOf(20L to 75), progress)
+    }
+
+    @Test
+    fun notificationIdForSong_returnsNonZeroPositiveInt() {
+        assertEquals(1001, DownloadSongWorker.notificationIdForSong(0L))
+        assertTrue(DownloadSongWorker.notificationIdForSong(-987654321L) > 0)
+        assertTrue(DownloadSongWorker.notificationIdForSong(Long.MIN_VALUE) > 0)
     }
 
     private fun fakeSong(id: Long, source: String) = SongEntity(
