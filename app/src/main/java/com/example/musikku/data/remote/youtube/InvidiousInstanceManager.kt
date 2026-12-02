@@ -179,7 +179,7 @@ class InvidiousInstanceManager(
         try {
             val request = Request.Builder()
                 .url(INSTANCES_API_URL)
-                .header("User-Agent", "MusikKu-Android/1.0")
+                .header("User-Agent", "Kord-Android/1.0")
                 .build()
 
             val response = healthCheckClient.newCall(request).execute()
@@ -239,7 +239,7 @@ class InvidiousInstanceManager(
         try {
             val request = Request.Builder()
                 .url("$instanceUrl/api/v1/stats")
-                .header("User-Agent", "MusikKu-Android/1.0")
+                .header("User-Agent", "Kord-Android/1.0")
                 .build()
 
             val response = healthCheckClient.newCall(request).execute()

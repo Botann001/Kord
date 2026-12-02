@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MusikKu</string>
+    <string name="app_name">Kord</string>
     <string name="playback_channel_name">Pemutaran Musik</string>
 
     <!-- Navigation -->
@@ -31,7 +31,7 @@
     <string name="settings_scan">Pindai Ulang</string>
     <string name="settings_scanning">Memindai…</string>
     <string name="settings_audit">Rincian Audit</string>
-    <string name="settings_about">Tentang MusikKu</string>
+    <string name="settings_about">Tentang Kord</string>
     <string name="settings_cancel">Batal</string>
     <string name="settings_close">Tutup</string>
     <string name="settings_language">Bahasa</string>

@@ -201,7 +201,7 @@ fun CommunityPlaylistDetailSheet(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${playlist.author} • MusikKu Community",
+                        text = "${playlist.author} • Kord Community",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextMuted,
                         maxLines = 1,

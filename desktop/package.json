@@ -1,7 +1,7 @@
 {
-  "name": "musikku-desktop",
-  "version": "1.2.0",
-  "description": "MusikKu Desktop — Modern music player with light sky blue & frosted glassmorphism UI",
+  "name": "kord-desktop",
+  "version": "1.3.0",
+  "description": "Kord Desktop — Modern music player with light sky blue & frosted glassmorphism UI",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -20,7 +20,7 @@
   },
   "build": {
     "appId": "com.botann001.musikku",
-    "productName": "MusikKu",
+    "productName": "Kord",
     "directories": {
       "output": "dist"
     },
@@ -55,7 +55,7 @@
       "deleteAppDataOnUninstall": true
     },
     "portable": {
-      "artifactName": "MusikKu-Desktop-${version}-portable.exe"
+      "artifactName": "Kord-Desktop-${version}-portable.exe"
     }
   }
 }

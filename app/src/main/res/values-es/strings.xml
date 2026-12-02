@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MusikKu</string>
+    <string name="app_name">Kord</string>
     <string name="playback_channel_name">Reproducción de música</string>
 
     <!-- Navigation -->
@@ -31,7 +31,7 @@
     <string name="settings_scan">Volver a escanear</string>
     <string name="settings_scanning">Escaneando…</string>
     <string name="settings_audit">Detalles de auditoría</string>
-    <string name="settings_about">Acerca de MusikKu</string>
+    <string name="settings_about">Acerca de Kord</string>
     <string name="settings_cancel">Cancelar</string>
     <string name="settings_close">Cerrar</string>
     <string name="settings_language">Idioma</string>

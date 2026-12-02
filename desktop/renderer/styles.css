@@ -1,6 +1,6 @@
 /**
  * ════════════════════════════════════════════════════════════════════════════
- * MusikKu Desktop — "Dial" Design System (Light Sky Blue & Frosted Glass)
+ * Kord Desktop — "Dial" Design System (Light Sky Blue & Frosted Glass)
  * ════════════════════════════════════════════════════════════════════════════
  */
 
@@ -362,15 +362,23 @@ body.resizing-sidebar .rail {
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--teal), var(--accent));
-  color: var(--on-accent, #fff);
+  background: transparent;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
   cursor: pointer;
   user-select: none;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.brand-logo-img,
+.about-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .sidebar-brand .logo-box:hover {
@@ -5549,12 +5557,12 @@ body[data-theme="dark"] .theme-option-card.active {
   width: 60px;
   height: 60px;
   border-radius: 18px;
-  background: linear-gradient(135deg, var(--teal) 0%, var(--accent) 100%);
-  color: white;
+  background: transparent;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8px 24px rgba(22, 140, 222, 0.3);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
   flex-shrink: 0;
 }
 

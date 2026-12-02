@@ -283,7 +283,7 @@ fun SpotifyAccountSheet(
                                             "💡 Solusi Gratis (Tanpa Perlu Premium):\n" +
                                             "1. Di Spotify, buat daftar putar (atau masukkan Lagu yang Disukai ke playlist).\n" +
                                             "2. Tekan Bagikan -> Salin Tautan ke Daftar Putar.\n" +
-                                            "3. Tempelkan tautan tersebut menggunakan tombol 'Impor' di Beranda MusikKu (100% Gratis & tanpa batas).",
+                                            "3. Tempelkan tautan tersebut menggunakan tombol 'Impor' di Beranda Kord (100% Gratis & tanpa batas).",
                                     fontSize = 11.5.sp,
                                     color = Color.White.copy(alpha = 0.88f),
                                     lineHeight = 16.5.sp
@@ -333,7 +333,7 @@ fun SpotifyAccountSheet(
                                             fontSize = 14.sp
                                         )
                                         Text(
-                                            text = "Impor ke tab Disukai MusikKu",
+                                            text = "Impor ke tab Disukai Kord",
                                             color = TextMuted,
                                             fontSize = 11.5.sp
                                         )
@@ -377,7 +377,7 @@ fun SpotifyAccountSheet(
                                 modifier = Modifier.padding(vertical = 4.dp)
                             )
                             Text(
-                                text = "Pilih playlist untuk disalin ke Daftar Putar Kamu di MusikKu",
+                                text = "Pilih playlist untuk disalin ke Daftar Putar Kamu di Kord",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextMuted
                             )
@@ -528,7 +528,7 @@ fun SpotifyAccountSheet(
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Otomatis bawa semua 'Lagu yang Disukai' (Liked Songs) serta playlist buatanmu dari Spotify ke MusikKu untuk diputar bebas tanpa DRM.",
+                                text = "Otomatis bawa semua 'Lagu yang Disukai' (Liked Songs) serta playlist buatanmu dari Spotify ke Kord untuk diputar bebas tanpa DRM.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextMuted,
                                 lineHeight = 17.sp

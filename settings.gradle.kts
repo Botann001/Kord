@@ -23,5 +23,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MusikKu"
+rootProject.name = "Kord"
 include(":app")

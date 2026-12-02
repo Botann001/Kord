@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MusikKu</string>
+    <string name="app_name">Kord</string>
     <string name="playback_channel_name">تشغيل الموسيقى</string>
 
     <!-- Navigation -->
@@ -31,7 +31,7 @@
     <string name="settings_scan">إعادة الفحص</string>
     <string name="settings_scanning">جارٍ الفحص…</string>
     <string name="settings_audit">تفاصيل التدقيق</string>
-    <string name="settings_about">حول MusikKu</string>
+    <string name="settings_about">حول Kord</string>
     <string name="settings_cancel">إلغاء</string>
     <string name="settings_close">إغلاق</string>
     <string name="settings_language">اللغة</string>

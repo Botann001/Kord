@@ -251,7 +251,7 @@ fun SpotifyImportDialog(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "💡 Tautan harus bersifat publik. MusikKu akan mencocokkan setiap lagu ke YouTube Music untuk pemutaran audio penuh tanpa iklan.",
+                    text = "💡 Tautan harus bersifat publik. Kord akan mencocokkan setiap lagu ke YouTube Music untuk pemutaran audio penuh tanpa iklan.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.65f),
                     lineHeight = 16.sp

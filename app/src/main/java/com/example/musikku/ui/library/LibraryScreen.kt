@@ -2126,7 +2126,7 @@ private fun PermissionEmptyState(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "MusikKu memerlukan izin membaca penyimpanan audio agar dapat memindai dan memutar file lagu di perangkat Anda.",
+                text = "Kord memerlukan izin membaca penyimpanan audio agar dapat memindai dan memutar file lagu di perangkat Anda.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center

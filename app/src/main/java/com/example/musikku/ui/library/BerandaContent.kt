@@ -99,7 +99,7 @@ val defaultCommunityPlaylists = listOf(
     ),
     CommunityPlaylist(
         title = "Top Hits 2026",
-        author = "MusikKu Chart",
+        author = "Kord Chart",
         query = "top hits 2026 popular music",
         color1 = Color(0xFF3A86FF),
         color2 = Color(0xFF8338EC),
@@ -193,7 +193,7 @@ fun BerandaContent(
                             color = Color.White
                         )
                         Text(
-                            text = if (userName.isNotBlank()) "Hai, $userName" else "MusikKu • Ruang Musikmu",
+                            text = if (userName.isNotBlank()) "Hai, $userName" else "Kord • Ruang Musikmu",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextMuted
                         )

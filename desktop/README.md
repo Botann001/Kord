@@ -1,4 +1,4 @@
-# 🎵 MusikKu Desktop — Edisi "Dial"
+# 🎵 Kord Desktop — Edisi "Dial"
 
 Aplikasi pemutar musik desktop modern dengan desain **"Dial" Dark Emerald Glassmorphism**, dibangun dengan **Electron**, **HTML5/CSS3/JavaScript**, dan **Node.js**.
 
@@ -48,8 +48,8 @@ npm start
 cd desktop
 npm run build
 ```
-File installer `MusikKu Setup 1.2.0.exe` dan portable `MusikKu-Desktop-1.2.0-portable.exe` akan berada di folder `desktop/dist/`.
+File installer `Kord Setup 1.3.0.exe` dan portable `Kord-Desktop-1.3.0-portable.exe` akan berada di folder `desktop/dist/`.
 
 ### 3. File Hasil Build yang Siap Digunakan
-- **Installer**: `desktop/dist/MusikKu Setup 1.2.0.exe` (~100 MB)
-- **Portable**: `desktop/dist/MusikKu-Desktop-1.2.0-portable.exe` (~100 MB)
+- **Installer**: `desktop/dist/Kord Setup 1.3.0.exe` (~100 MB)
+- **Portable**: `desktop/dist/Kord-Desktop-1.3.0-portable.exe` (~100 MB)

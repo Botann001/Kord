@@ -1,6 +1,6 @@
 /**
  * ════════════════════════════════════════════════════════════════════════════
- * MusikKu Desktop — Application Controller ("Dial" Design)
+ * Kord Desktop — Application Controller ("Dial" Design)
  * Dark Emerald Glassmorphism Music Player
  * ════════════════════════════════════════════════════════════════════════════
  */
@@ -59,7 +59,7 @@
     repeatMode: 0, // 0: off, 1: repeat-all, 2: repeat-one
     activeTab: 'library', // 'library' | 'online' | 'favorites' | 'downloads' | 'playlists'
     tabScrollPositions: {},
-    onlineSource: 'youtube', // 'youtube' | 'jamendo' (sama seperti aplikasi Android MusikKu)
+    onlineSource: 'youtube', // 'youtube' | 'jamendo' (sama seperti aplikasi Android Kord)
     activeGenre: 'trending',
     searchQuery: '',
 
@@ -1088,7 +1088,7 @@
       }
     });
 
-    // Tombol toggle icon di samping brand MusikKu
+    // Tombol toggle icon di samping brand Kord
     elements.btnToggleSidebar?.addEventListener('click', (e) => {
       e.stopPropagation();
       toggleSidebarCompact();
@@ -1663,7 +1663,7 @@
       navigator.mediaSession.metadata = new MediaMetadata({
         title: song.title || 'Unknown Title',
         artist: song.artist || 'Unknown Artist',
-        album: song.album || 'MusikKu',
+        album: song.album || 'Kord',
         artwork: song.cover ? [{ src: song.cover, sizes: '512x512', type: 'image/jpeg' }] : []
       });
     }
@@ -1814,7 +1814,7 @@
 
     const title = state.currentSong.title || 'Unknown Title';
     const artist = state.currentSong.artist || 'Unknown Artist';
-    const album = state.currentSong.album || (state.currentSong.isOnline ? 'Streaming Online' : 'MusikKu');
+    const album = state.currentSong.album || (state.currentSong.isOnline ? 'Streaming Online' : 'Kord');
 
     elements.heroTitle.textContent = title;
     elements.heroSubtitle.textContent = `${artist} · ${album}`;
@@ -1858,7 +1858,7 @@
       song = findSongByKey(key) || state.favoriteSongs.get(key) || {
         id: key,
         title: 'Lagu Favorit',
-        artist: 'MusikKu',
+        artist: 'Kord',
         album: 'Favorit',
         path: key.startsWith('http') || key.startsWith('sc_') || key.startsWith('yt_') || key.startsWith('jamendo_') ? '' : key,
         streamUrl: key.startsWith('http') ? key : '',
@@ -1893,7 +1893,7 @@
         id: song.id || key,
         title: song.title || 'Lagu Tanpa Judul',
         artist: song.artist || 'Artis',
-        album: song.album || (song.isOnline ? 'Online Stream' : 'MusikKu'),
+        album: song.album || (song.isOnline ? 'Online Stream' : 'Kord'),
         duration: song.duration || 0,
         cover: song.cover || '',
         path: song.path || '',
@@ -2265,7 +2265,7 @@
 
     const subSpan = document.createElement('span');
     subSpan.className = 'sub';
-    subSpan.textContent = `${song.artist || 'Unknown Artist'} · ${song.album || (song.isOnline ? 'Lagu Lengkap' : 'MusikKu')}`;
+    subSpan.textContent = `${song.artist || 'Unknown Artist'} · ${song.album || (song.isOnline ? 'Lagu Lengkap' : 'Kord')}`;
 
     titleGroup.appendChild(titleRow);
     titleGroup.appendChild(subSpan);
@@ -3030,7 +3030,7 @@
     // Col 3: Sumber
     const sourceCol = document.createElement('div');
     sourceCol.className = 'dl-td-source';
-    sourceCol.innerHTML = '<span class="material-icons-round" style="font-size:16px;color:var(--accent);">check</span> <span>MusikKu Downloads</span>';
+    sourceCol.innerHTML = '<span class="material-icons-round" style="font-size:16px;color:var(--accent);">check</span> <span>Kord Downloads</span>';
 
     // Col 4: Durasi & More button
     const durCol = document.createElement('div');
@@ -4047,7 +4047,7 @@
       return;
     }
 
-    const title = elements.inputDlTitle.value.trim() || 'MusikKu Audio';
+    const title = elements.inputDlTitle.value.trim() || 'Kord Audio';
     const artist = elements.inputDlArtist.value.trim() || 'Unknown Artist';
 
     elements.btnStartUrlDownload.disabled = true;
@@ -4489,7 +4489,7 @@
       btn_add_folder: 'Tambah folder',
       btn_dl_url: 'Download dari URL',
       tagline: 'Musikmu. Ruangmu.',
-      lib_eyebrow: 'MUSIKKU · PERPUSTAKAAN',
+      lib_eyebrow: 'KORD · PERPUSTAKAAN',
       lib_search_placeholder: 'Cari lagu, artis, album...',
       recent_searches: 'Riwayat Pencarian',
       clear_all: 'Hapus Semua',
@@ -4546,13 +4546,13 @@
       btn_back_pl: 'Semua playlist',
       pl_detail_songs: 'Isi playlist',
       btn_add_to_pl_picker: 'Tambah lagu dari perpustakaan',
-      settings_eyebrow: 'MUSIKKU · PENGATURAN',
+      settings_eyebrow: 'KORD · PENGATURAN',
       settings_title: 'Pengaturan',
       settings_badge: 'Preferensi & Sistem',
       settings_theme_title: 'Tema & Tampilan',
       settings_theme_desc: 'Pilih gaya visual yang paling nyaman untuk matamu',
       settings_lang_title: 'Bahasa Aplikasi',
-      settings_lang_desc: 'Pilih bahasa tampilan antarmuka untuk MusikKu',
+      settings_lang_desc: 'Pilih bahasa tampilan antarmuka untuk Kord',
       settings_audio_title: 'Pemutaran & Audio',
       settings_audio_desc: 'Kontrol pengatur waktu tidur dan alur pemutaran musik',
       settings_timer_title: 'Sleep Timer (Pengatur Waktu Tidur)',
@@ -4657,7 +4657,7 @@
       btn_add_folder: 'Add folder',
       btn_dl_url: 'Download from URL',
       tagline: 'Your music. Your space.',
-      lib_eyebrow: 'MUSIKKU · LIBRARY',
+      lib_eyebrow: 'KORD · LIBRARY',
       lib_search_placeholder: 'Search songs, artists, albums...',
       recent_searches: 'Recent Searches',
       clear_all: 'Clear All',
@@ -4714,13 +4714,13 @@
       btn_back_pl: 'All playlists',
       pl_detail_songs: 'Playlist contents',
       btn_add_to_pl_picker: 'Add song from library',
-      settings_eyebrow: 'MUSIKKU · SETTINGS',
+      settings_eyebrow: 'KORD · SETTINGS',
       settings_title: 'Settings',
       settings_badge: 'Preferences & System',
       settings_theme_title: 'Theme & Appearance',
       settings_theme_desc: 'Choose visual style most comfortable for your eyes',
       settings_lang_title: 'App Language',
-      settings_lang_desc: 'Choose interface display language for MusikKu',
+      settings_lang_desc: 'Choose interface display language for Kord',
       settings_audio_title: 'Playback & Audio',
       settings_audio_desc: 'Manage sleep timer and music playback behavior',
       settings_timer_title: 'Sleep Timer',
@@ -4825,7 +4825,7 @@
       btn_add_folder: '添加文件夹',
       btn_dl_url: '从链接下载',
       tagline: '你的音乐，你的专属空间。',
-      lib_eyebrow: 'MUSIKKU · 音乐库',
+      lib_eyebrow: 'KORD · 音乐库',
       lib_search_placeholder: '搜索歌曲、歌手、专辑...',
       recent_searches: '搜索历史',
       clear_all: '清除全部',
@@ -4882,13 +4882,13 @@
       btn_back_pl: '所有歌单',
       pl_detail_songs: '歌单内容',
       btn_add_to_pl_picker: '从音乐库添加歌曲',
-      settings_eyebrow: 'MUSIKKU · 设置',
+      settings_eyebrow: 'KORD · 设置',
       settings_title: '设置',
       settings_badge: '偏好与系统',
       settings_theme_title: '主题与外观',
       settings_theme_desc: '选择最适合您双眼的视觉风格',
       settings_lang_title: '应用语言',
-      settings_lang_desc: '选择 MusikKu 的界面显示语言',
+      settings_lang_desc: '选择 Kord 的界面显示语言',
       settings_audio_title: '播放与音频',
       settings_audio_desc: '控制睡眠定时器与音乐播放行为',
       settings_timer_title: '睡眠定时器',
@@ -4993,7 +4993,7 @@
       btn_add_folder: 'Adicionar pasta',
       btn_dl_url: 'Baixar por URL',
       tagline: 'Sua música. Seu espaço.',
-      lib_eyebrow: 'MUSIKKU · BIBLIOTECA',
+      lib_eyebrow: 'KORD · BIBLIOTECA',
       lib_search_placeholder: 'Buscar músicas, artistas, álbuns...',
       recent_searches: 'Buscas Recentes',
       clear_all: 'Limpar Tudo',
@@ -5050,13 +5050,13 @@
       btn_back_pl: 'Todas as playlists',
       pl_detail_songs: 'Conteúdo da playlist',
       btn_add_to_pl_picker: 'Adicionar música da biblioteca',
-      settings_eyebrow: 'MUSIKKU · CONFIGURAÇÕES',
+      settings_eyebrow: 'KORD · CONFIGURAÇÕES',
       settings_title: 'Configurações',
       settings_badge: 'Preferências & Sistema',
       settings_theme_title: 'Tema & Visual',
       settings_theme_desc: 'Escolha o estilo visual mais confortável para seus olhos',
       settings_lang_title: 'Idioma do Aplicativo',
-      settings_lang_desc: 'Escolha o idioma de exibição do MusikKu',
+      settings_lang_desc: 'Escolha o idioma de exibição do Kord',
       settings_audio_title: 'Reprodução & Áudio',
       settings_audio_desc: 'Controle o timer de suspensão e fluxo de reprodução',
       settings_timer_title: 'Timer de Suspensão (Sleep Timer)',
@@ -5161,7 +5161,7 @@
       btn_add_folder: 'Добавить папку',
       btn_dl_url: 'Скачать по ссылке',
       tagline: 'Твоя музыка. Твое пространство.',
-      lib_eyebrow: 'MUSIKKU · БИБЛИОТЕКА',
+      lib_eyebrow: 'KORD · БИБЛИОТЕКА',
       lib_search_placeholder: 'Поиск треков, артистов, альбомов...',
       recent_searches: 'История поиска',
       clear_all: 'Очистить всё',
@@ -5218,13 +5218,13 @@
       btn_back_pl: 'Все плейлисты',
       pl_detail_songs: 'Треки в плейлисте',
       btn_add_to_pl_picker: 'Добавить трек из библиотеки',
-      settings_eyebrow: 'MUSIKKU · НАСТРОЙКИ',
+      settings_eyebrow: 'KORD · НАСТРОЙКИ',
       settings_title: 'Настройки',
       settings_badge: 'Предпочтения и система',
       settings_theme_title: 'Тема и оформление',
       settings_theme_desc: 'Выберите комфортный визуальный стиль для ваших глаз',
       settings_lang_title: 'Язык приложения',
-      settings_lang_desc: 'Выберите язык интерфейса MusikKu',
+      settings_lang_desc: 'Выберите язык интерфейса Kord',
       settings_audio_title: 'Воспроизведение и звук',
       settings_audio_desc: 'Таймер сна и параметры непрерывного воспроизведения',
       settings_timer_title: 'Таймер сна (Sleep Timer)',
@@ -5329,7 +5329,7 @@
       btn_add_folder: 'フォルダを追加',
       btn_dl_url: 'URLからダウンロード',
       tagline: 'あなたの音楽。あなたの空間。',
-      lib_eyebrow: 'MUSIKKU · ライブラリ',
+      lib_eyebrow: 'KORD · ライブラリ',
       lib_search_placeholder: '曲名、アーティスト、アルバムを検索...',
       recent_searches: '最近の検索',
       clear_all: 'すべて消去',
@@ -5387,13 +5387,13 @@
       btn_back_pl: 'すべてのプレイリスト',
       pl_detail_songs: 'プレイリストの曲',
       btn_add_to_pl_picker: 'ライブラリから曲を追加',
-      settings_eyebrow: 'MUSIKKU · 設定',
+      settings_eyebrow: 'KORD · 設定',
       settings_title: '設定',
       settings_badge: '設定とシステム',
       settings_theme_title: 'テーマと外観',
       settings_theme_desc: 'お好みのビジュアルスタイルを選択',
       settings_lang_title: 'アプリ言語',
-      settings_lang_desc: 'MusikKu の表示言語を選択してください',
+      settings_lang_desc: 'Kord の表示言語を選択してください',
       settings_audio_title: '再生とオーディオ',
       settings_audio_desc: 'スリープタイマーと再生設定を管理',
       settings_timer_title: 'スリープタイマー',

@@ -521,7 +521,7 @@ function fetchJson(url, redirectCount = 0) {
         port: parsed.port || (parsed.protocol === 'http:' ? 80 : 443),
         path: parsed.pathname + parsed.search,
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 MusikKu-Desktop/1.2.0',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Kord-Desktop/1.3.0',
           'Accept': 'application/json'
         },
         timeout: 8000
@@ -1084,16 +1084,16 @@ ipcMain.handle('online-download', async (_event, track) => {
 
   // If it's a YouTube URL, extract videoId and fetch metadata if title/artist are missing or generic
   const ytMatch = rawUrl.match(/(?:youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]{11})/i);
-  if (ytMatch && (!title || title === 'MusikKu Audio' || !artist || artist === 'Unknown Artist')) {
+  if (ytMatch && (!title || title === 'Kord Audio' || title === 'MusikKu Audio' || !artist || artist === 'Unknown Artist')) {
     try {
       const oembed = await fetchJson(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${ytMatch[1]}&format=json`);
       if (oembed && oembed.title) {
         if (oembed.title.includes(' - ')) {
           const parts = oembed.title.split(' - ');
           if (!artist || artist === 'Unknown Artist') artist = parts[0].trim();
-          if (!title || title === 'MusikKu Audio') title = parts[1].replace(/\(.*?\)|\[.*?\]/g, '').trim();
+          if (!title || title === 'Kord Audio' || title === 'MusikKu Audio') title = parts[1].replace(/\(.*?\)|\[.*?\]/g, '').trim();
         } else {
-          if (!title || title === 'MusikKu Audio') title = oembed.title;
+          if (!title || title === 'Kord Audio' || title === 'MusikKu Audio') title = oembed.title;
           if (!artist || artist === 'Unknown Artist') artist = oembed.author_name || 'Artis';
         }
       }

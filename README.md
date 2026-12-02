@@ -1,6 +1,6 @@
-# MusikKu 🎵
+# Kord 🎵
 
-**MusikKu** adalah aplikasi pemutar musik modern dan elegan untuk Android, dibangun menggunakan **Jetpack Compose**, **AndroidX Media3 (ExoPlayer)**, dan arsitektur MVVM yang bersih. Aplikasi ini mendukung pemutaran koleksi audio lokal di perangkat dan penjelajahan/streaming/unduhan musik gratis dan legal dari **Jamendo API**.
+**Kord** adalah aplikasi pemutar musik modern dan elegan untuk Android, dibangun menggunakan **Jetpack Compose**, **AndroidX Media3 (ExoPlayer)**, dan arsitektur MVVM yang bersih. Aplikasi ini mendukung pemutaran koleksi audio lokal di perangkat dan penjelajahan/streaming/unduhan musik gratis dan legal dari **Jamendo API**.
 
 ---
 

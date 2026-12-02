@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Solid dark emerald background, matching the app theme -->
+    <!-- Latar gelap charcoal Kord sesuai Splash Screen -->
     <item>
-        <color android:color="#0B130E" />
+        <color android:color="#0C0D0F" />
     </item>
-    <!-- Centered foreground icon with fixed dimensions so it NEVER distorts or stretches -->
+    <!-- Logo squircle Kord di tengah -->
     <item
-        android:width="88dp"
-        android:height="88dp"
+        android:width="116dp"
+        android:height="116dp"
         android:gravity="center"
-        android:drawable="@drawable/ic_launcher_foreground" />
+        android:drawable="@drawable/kord_splash_logo" />
 </layer-list>

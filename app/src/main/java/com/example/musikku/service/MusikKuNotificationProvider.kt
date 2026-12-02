@@ -177,10 +177,10 @@ class MusikKuNotificationProvider(
         builder: NotificationCompat.Builder,
         actionFactory: MediaNotification.ActionFactory
     ): IntArray {
-        // Terapkan tema warna MusikKu dan ikon notifikasi
+        // Terapkan tema warna Kord dan ikon notifikasi
         builder.setColor(ACCENT_COLOR)
         builder.setColorized(true)
-        builder.setSmallIcon(R.mipmap.ic_launcher)
+        builder.setSmallIcon(R.drawable.ic_kord_notification)
 
         super.addNotificationActions(session, mediaButtons, builder, actionFactory)
 

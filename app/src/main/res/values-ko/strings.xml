@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MusikKu</string>
+    <string name="app_name">Kord</string>
     <string name="playback_channel_name">음악 재생</string>
 
     <!-- Navigation -->
@@ -31,7 +31,7 @@
     <string name="settings_scan">다시 검사</string>
     <string name="settings_scanning">검사 중…</string>
     <string name="settings_audit">감사 세부사항</string>
-    <string name="settings_about">MusikKu 정보</string>
+    <string name="settings_about">Kord 정보</string>
     <string name="settings_cancel">취소</string>
     <string name="settings_close">닫기</string>
     <string name="settings_language">언어</string>
