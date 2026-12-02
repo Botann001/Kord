@@ -44,6 +44,7 @@ class SettingsRepository(private val context: Context) {
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
         val KEY_RECENT_SEARCHES = stringPreferencesKey("recent_searches_ordered")
+        val KEY_RECENTLY_PLAYED_IDS = stringPreferencesKey("recently_played_song_ids")
         val KEY_USER_NAME = stringPreferencesKey("user_name")
         val KEY_USER_AVATAR_URI = stringPreferencesKey("user_avatar_uri")
         val KEY_USER_BIO = stringPreferencesKey("user_bio")
@@ -55,6 +56,16 @@ class SettingsRepository(private val context: Context) {
         val KEY_SPOTIFY_USER_AVATAR = stringPreferencesKey("spotify_user_avatar")
         val KEY_SPOTIFY_CLIENT_ID = stringPreferencesKey("spotify_client_id")
         val KEY_SPOTIFY_CODE_VERIFIER = stringPreferencesKey("spotify_code_verifier")
+
+        fun parseRecentIds(raw: String): List<Long> {
+            if (raw.isBlank()) return emptyList()
+            return raw.split(",").mapNotNull { it.trim().toLongOrNull() }
+        }
+
+        fun prependRecentId(raw: String, songId: Long, maxItems: Int = 30): String {
+            val current = parseRecentIds(raw).filter { it != songId }
+            return (listOf(songId) + current).take(maxItems).joinToString(",")
+        }
     }
 
     /**
@@ -216,6 +227,26 @@ class SettingsRepository(private val context: Context) {
             prefs.remove(KEY_SPOTIFY_USER_NAME)
             prefs.remove(KEY_SPOTIFY_USER_AVATAR)
             prefs.remove(KEY_SPOTIFY_CODE_VERIFIER)
+        }
+    }
+
+    /** Riwayat ID lagu yang baru diputar (paling baru di index 0, maks 30). */
+    val recentlyPlayedIds: Flow<List<Long>> = context.dataStore.data.map { prefs ->
+        parseRecentIds(prefs[KEY_RECENTLY_PLAYED_IDS] ?: "")
+    }
+
+    suspend fun addRecentlyPlayedSong(songId: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_RECENTLY_PLAYED_IDS] = prependRecentId(
+                raw = prefs[KEY_RECENTLY_PLAYED_IDS] ?: "",
+                songId = songId
+            )
+        }
+    }
+
+    suspend fun clearRecentlyPlayed() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(KEY_RECENTLY_PLAYED_IDS)
         }
     }
 }

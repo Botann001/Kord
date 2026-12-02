@@ -75,35 +75,39 @@ class SpotifyRepository(
             "(?:https?://(?:open|play)\\.spotify\\.com/(?:intl-[a-zA-Z-]+/)?(?:user/[^/]+/)?|spotify:)(track|playlist|album)[:/]([a-zA-Z0-9]+)",
             Pattern.CASE_INSENSITIVE
         )
+
+        fun isSpotifyLink(input: String): Boolean {
+            return SPOTIFY_URL_PATTERN.matcher(input.trim()).find()
+        }
+
+        fun parseSpotifyLink(input: String): Pair<SpotifyLinkType, String>? {
+            val matcher = SPOTIFY_URL_PATTERN.matcher(input.trim())
+            if (matcher.find()) {
+                val typeStr = matcher.group(1)?.lowercase() ?: return null
+                val id = matcher.group(2) ?: return null
+                val type = when (typeStr) {
+                    "track" -> SpotifyLinkType.TRACK
+                    "playlist" -> SpotifyLinkType.PLAYLIST
+                    "album" -> SpotifyLinkType.ALBUM
+                    else -> SpotifyLinkType.UNKNOWN
+                }
+                if (type != SpotifyLinkType.UNKNOWN && id.isNotBlank()) {
+                    return Pair(type, id)
+                }
+            }
+            return null
+        }
     }
 
     /**
      * Memeriksa apakah sebuah string adalah link atau URI Spotify yang valid.
      */
-    fun isSpotifyLink(input: String): Boolean {
-        return SPOTIFY_URL_PATTERN.matcher(input.trim()).find()
-    }
+    fun isSpotifyLink(input: String): Boolean = Companion.isSpotifyLink(input)
 
     /**
      * Mengekstrak tipe dan ID dari tautan Spotify.
      */
-    fun parseSpotifyLink(input: String): Pair<SpotifyLinkType, String>? {
-        val matcher = SPOTIFY_URL_PATTERN.matcher(input.trim())
-        if (matcher.find()) {
-            val typeStr = matcher.group(1)?.lowercase() ?: return null
-            val id = matcher.group(2) ?: return null
-            val type = when (typeStr) {
-                "track" -> SpotifyLinkType.TRACK
-                "playlist" -> SpotifyLinkType.PLAYLIST
-                "album" -> SpotifyLinkType.ALBUM
-                else -> SpotifyLinkType.UNKNOWN
-            }
-            if (type != SpotifyLinkType.UNKNOWN && id.isNotBlank()) {
-                return Pair(type, id)
-            }
-        }
-        return null
-    }
+    fun parseSpotifyLink(input: String): Pair<SpotifyLinkType, String>? = Companion.parseSpotifyLink(input)
 
     /**
      * Mengambil metadata publik Spotify (Lagu, Album, Playlist) via embed endpoint.

@@ -552,7 +552,7 @@ fun YouTubeContent(
                     val isResolvingThis = state.isLoadingStreamId == item.videoId
                     val isFav = favoriteSongIds.contains(item.songId)
                     val isDownloaded = state.downloadedIds.contains(item.songId)
-                    val isDownloading = state.downloadingIds.contains(item.songId)
+                    val isDownloading = !isDownloaded && (state.downloadProgress.containsKey(item.songId) || state.downloadingIds.contains(item.songId))
                     val progress = state.downloadProgress[item.songId] ?: 0
 
                     Box(modifier = Modifier.padding(horizontal = 16.dp)) {
@@ -814,13 +814,22 @@ fun YouTubeTrackCard(
                     modifier = Modifier.size(36.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    CircularProgressIndicator(
-                        progress = { if (downloadProgress > 0) downloadProgress / 100f else 0.4f },
-                        color = ElectricLime,
-                        trackColor = Color(0xFF2A2D2A),
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    if (downloadProgress > 0) {
+                        CircularProgressIndicator(
+                            progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
+                            color = ElectricLime,
+                            trackColor = Color(0xFF2A2D2A),
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            color = ElectricLime,
+                            trackColor = Color(0xFF2A2D2A),
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             } else if (isLoadingStream) {
                 CircularProgressIndicator(

@@ -469,7 +469,7 @@ fun JamendoContent(
                         val isPlaying = track.audio != null && track.audio == currentPlayingUri
                         val safeId = track.id.toLongOrNull() ?: (track.id.hashCode().toLong().let { if (it < 0) -it else it })
                         val isDownloaded = state.downloadedIds.contains(safeId)
-                        val isDownloading = state.downloadProgress.containsKey(safeId) || state.downloadingIds.contains(safeId)
+                        val isDownloading = !isDownloaded && (state.downloadProgress.containsKey(safeId) || state.downloadingIds.contains(safeId))
                         val downloadPercent = state.downloadProgress[safeId]
 
                         val isPlayable = isOnline || isDownloaded
@@ -604,19 +604,25 @@ private fun JamendoTrackCard(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier.size(42.dp)
                     ) {
-                        val progressFloat = (downloadPercent ?: 0) / 100f
-                        CircularProgressIndicator(
-                            progress = { progressFloat.coerceIn(0f, 1f) },
-                            color = MintGreen,
-                            modifier = Modifier.size(28.dp),
-                            strokeWidth = 3.dp
-                        )
                         if (downloadPercent != null && downloadPercent > 0) {
+                            val progressFloat = (downloadPercent / 100f).coerceIn(0f, 1f)
+                            CircularProgressIndicator(
+                                progress = { progressFloat },
+                                color = MintGreen,
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 3.dp
+                            )
                             Text(
                                 text = "$downloadPercent%",
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MintGreen
+                            )
+                        } else {
+                            CircularProgressIndicator(
+                                color = MintGreen,
+                                modifier = Modifier.size(28.dp),
+                                strokeWidth = 3.dp
                             )
                         }
                     }

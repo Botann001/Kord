@@ -24,7 +24,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -153,10 +159,32 @@ class LibraryViewModel(
         )
     }
 
+    private val _recentSessionSongs = MutableStateFlow<Map<Long, SongEntity>>(emptyMap())
+
+    private val recentlyPlayedSongsFlow: Flow<List<SongEntity>> = combine(
+        settingsRepository.recentlyPlayedIds,
+        repository.allSongs,
+        _recentSessionSongs
+    ) { ids, localSongs, sessionMap ->
+        if (ids.isEmpty()) {
+            emptyList()
+        } else {
+            val localById = localSongs.associateBy { it.id }
+            val missingIds = ids.filter { !localById.containsKey(it) && !sessionMap.containsKey(it) }
+            val fetchedById = if (missingIds.isNotEmpty()) {
+                repository.getSongsByIds(missingIds).associateBy { it.id }
+            } else {
+                emptyMap()
+            }
+            ids.mapNotNull { id -> localById[id] ?: sessionMap[id] ?: fetchedById[id] }
+        }
+    }
+
     val uiState: StateFlow<LibraryUiState> = combine(
         repositoryDataFlow,
-        tabQueryFlow
-    ) { repoData, tabState ->
+        tabQueryFlow,
+        recentlyPlayedSongsFlow
+    ) { repoData, tabState, recentlyPlayed ->
         val sortedSongs = when (tabState.sortOrder) {
             SongSortOrder.TITLE_AZ -> repoData.songs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
             SongSortOrder.DATE_ADDED -> repoData.songs.sortedByDescending { it.dateAdded }
@@ -182,6 +210,7 @@ class LibraryViewModel(
             appLanguage = tabState.appLanguage,
             sortOrder = tabState.sortOrder,
             recentSearches = tabState.recentSearches,
+            recentlyPlayedSongs = recentlyPlayed,
             userName = tabState.userName,
             userAvatarUri = tabState.userAvatarUri,
             userBio = tabState.userBio,
@@ -219,13 +248,15 @@ class LibraryViewModel(
             resolveSongIfNeeded(song)
         }
 
-        // Pantau pergantian lagu dan muat lirik otomatis dari LRCLIB
+        // Pantau pergantian lagu dan muat lirik otomatis dari LRCLIB + catat Baru Diputar
         viewModelScope.launch {
             playbackState
                 .map { it.currentSong }
                 .distinctUntilChangedBy { it?.id }
                 .collect { song ->
                     if (song != null) {
+                        _recentSessionSongs.update { it + (song.id to song) }
+                        settingsRepository.addRecentlyPlayedSong(song.id)
                         fetchLyrics(song)
                     } else {
                         _lyricsState.value = com.example.musikku.data.remote.lyrics.LyricsUiState.Idle
@@ -235,9 +266,22 @@ class LibraryViewModel(
 
         // Pantau progres unduhan dari WorkManager
         viewModelScope.launch {
+            var previousActiveIds = emptySet<Long>()
             jamendoRepository.downloadProgressMap.collect { progressMap ->
-                _jamendoState.update { it.copy(downloadProgress = progressMap) }
-                _youTubeState.update { it.copy(downloadProgress = progressMap) }
+                val prev = previousActiveIds
+                previousActiveIds = progressMap.keys
+                _jamendoState.update {
+                    it.copy(
+                        downloadProgress = progressMap,
+                        downloadingIds = clearFinishedDownloads(it.downloadingIds, prev, progressMap)
+                    )
+                }
+                _youTubeState.update {
+                    it.copy(
+                        downloadProgress = progressMap,
+                        downloadingIds = clearFinishedDownloads(it.downloadingIds, prev, progressMap)
+                    )
+                }
             }
         }
 
@@ -245,8 +289,18 @@ class LibraryViewModel(
         viewModelScope.launch {
             jamendoRepository.downloadedSongIds.collect { downloadedIds ->
                 val idSet = downloadedIds.toSet()
-                _jamendoState.update { it.copy(downloadedIds = idSet) }
-                _youTubeState.update { it.copy(downloadedIds = idSet) }
+                _jamendoState.update {
+                    it.copy(
+                        downloadedIds = idSet,
+                        downloadingIds = it.downloadingIds - idSet
+                    )
+                }
+                _youTubeState.update {
+                    it.copy(
+                        downloadedIds = idSet,
+                        downloadingIds = it.downloadingIds - idSet
+                    )
+                }
             }
         }
 
@@ -1131,6 +1185,13 @@ class LibraryViewModel(
         }
     }
 
+    fun clearRecentlyPlayed() {
+        viewModelScope.launch {
+            settingsRepository.clearRecentlyPlayed()
+            _recentSessionSongs.value = emptyMap()
+        }
+    }
+
     /** Pembaruan Profil Pengguna (Gaya Spotify) */
     fun updateUserName(name: String) {
         viewModelScope.launch {
@@ -1333,6 +1394,77 @@ class LibraryViewModel(
 
     fun getSongsForPlaylist(playlistId: Long) = repository.getSongsForPlaylist(playlistId)
 
+    /** Unduh satu lagu dari dalam playlist ke penyimpanan offline. */
+    fun downloadPlaylistSong(song: SongEntity) {
+        downloadPlaylistSongs(listOf(song), singleFeedback = true)
+    }
+
+    /** Unduh semua lagu online (YouTube/Spotify) dalam playlist sekaligus. */
+    fun downloadAllSongsInPlaylist(songs: List<SongEntity>) {
+        downloadPlaylistSongs(songs, singleFeedback = false)
+    }
+
+    private fun downloadPlaylistSongs(songs: List<SongEntity>, singleFeedback: Boolean) {
+        val targets = filterOfflineDownloadTargets(songs, _youTubeState.value.downloadingIds)
+        if (targets.isEmpty()) {
+            musicController.postUserMessage("Semua lagu sudah tersedia offline atau sedang diunduh")
+            return
+        }
+
+        val targetIds = targets.map { it.id }.toSet()
+        _youTubeState.update { it.copy(downloadingIds = it.downloadingIds + targetIds) }
+        if (!singleFeedback) {
+            musicController.postUserMessage("Menyiapkan unduhan offline untuk ${targets.size} lagu...")
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            val semaphore = Semaphore(3)
+            val results = coroutineScope {
+                targets.map { song ->
+                    async {
+                        semaphore.withPermit {
+                            val enqueued = enqueueOnlineSongDownload(song)
+                            if (!enqueued) {
+                                _youTubeState.update { it.copy(downloadingIds = it.downloadingIds - song.id) }
+                            }
+                            enqueued
+                        }
+                    }
+                }.awaitAll()
+            }
+            val enqueuedCount = results.count { it }
+            val failedCount = results.size - enqueuedCount
+            if (failedCount > 0) {
+                val msg = if (singleFeedback) {
+                    "Gagal mengunduh ${targets.first().title}"
+                } else {
+                    "$enqueuedCount diunduh, $failedCount lagu gagal disiapkan"
+                }
+                musicController.postUserMessage(msg)
+            }
+        }
+    }
+
+    private suspend fun enqueueOnlineSongDownload(song: SongEntity): Boolean {
+        if (song.source == "JAMENDO" && song.contentUri.startsWith("http")) {
+            val dto = JamendoTrackDto(
+                id = song.id.toString(),
+                name = song.title,
+                duration = song.duration / 1000L,
+                artistName = song.artist,
+                albumName = song.album,
+                albumImage = song.albumArtUri,
+                audio = song.contentUri,
+                audioDownload = song.contentUri,
+                image = song.albumArtUri
+            )
+            jamendoRepository.downloadTrack(dto)
+            return true
+        }
+        val resolved = resolveSongIfNeeded(song) ?: return false
+        return youTubeMusicRepository.enqueueSongDownload(resolved).isSuccess
+    }
+
     // ─── Kontrol Pemutar ────────────────────────────────────────────────────────
 
     fun seekTo(positionMs: Long) {
@@ -1404,6 +1536,28 @@ class LibraryViewModel(
                 listeningStatsRepository = listeningStatsRepository,
                 spotifyRepository = spotifyRepository
             ) as T
+        }
+    }
+
+    companion object {
+        internal fun filterOfflineDownloadTargets(
+            songs: List<SongEntity>,
+            downloadingIds: Set<Long>
+        ): List<SongEntity> {
+            return songs.filter {
+                it.source != "LOCAL" &&
+                    it.source != "DOWNLOADED" &&
+                    !downloadingIds.contains(it.id)
+            }
+        }
+
+        internal fun clearFinishedDownloads(
+            currentDownloadingIds: Set<Long>,
+            previousActiveIds: Set<Long>,
+            activeProgressMap: Map<Long, Int>
+        ): Set<Long> {
+            val finishedIds = previousActiveIds - activeProgressMap.keys
+            return currentDownloadingIds - finishedIds
         }
     }
 }

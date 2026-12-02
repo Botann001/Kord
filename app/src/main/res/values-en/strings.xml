@@ -122,4 +122,34 @@
     <string name="delete_song_confirm_msg">Are you sure you want to delete this song from your device storage?</string>
     <string name="delete_song_warning_msg">The file will be permanently deleted from your device and cannot be recovered.</string>
     <string name="delete_song_confirm_btn">Delete Permanently</string>
+
+    <!-- Playlist, Pustaka Detail & Recently Played -->
+    <string name="playlist_song_count">%1$d songs</string>
+    <string name="playlist_rename">Rename Playlist</string>
+    <string name="playlist_delete">Delete Playlist</string>
+    <string name="playlist_search_hint">Search songs or artists in playlist…</string>
+    <string name="playlist_clear_search">Clear search</string>
+    <string name="action_play">Play</string>
+    <string name="action_play_all">Play All</string>
+    <string name="action_shuffle">Shuffle</string>
+    <string name="playlist_download_all_offline">Download All Offline (%1$d)</string>
+    <string name="playlist_downloading_progress">Downloading %1$d of %2$d songs…</string>
+    <string name="playlist_empty_songs">No songs in this playlist yet.\nAdd songs from the All Songs tab.</string>
+    <string name="search_no_matching_songs">No songs matching \"%1$s\"</string>
+    <string name="badge_offline">Offline</string>
+    <string name="badge_online">Online</string>
+    <string name="menu_download_offline">Download Offline</string>
+    <string name="menu_remove_from_playlist">Remove from playlist</string>
+    <string name="library_playlists_empty">No playlists yet</string>
+    <string name="library_playlists_empty_hint">Tap the + button at the bottom right to create a new playlist.</string>
+    <string name="library_add_all_to_queue">Add all to queue</string>
+    <string name="library_about">About</string>
+    <string name="library_about_summary">%1$s features %2$d songs. Combined duration is %3$s.</string>
+    <string name="library_search_detail_hint">Search title, artist, or album…</string>
+    <string name="library_found_count">%1$d found</string>
+    <string name="library_empty_category">No songs in %1$s yet</string>
+    <string name="library_refreshing_toast">Refreshing library…</string>
+    <string name="recently_played_subtitle">%1$d recently played songs</string>
+    <string name="recently_played_clear">Clear History</string>
+    <string name="recently_played_empty">No playback history yet.\nPlay any song to see it here.</string>
 </resources>

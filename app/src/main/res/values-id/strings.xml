@@ -122,4 +122,34 @@
     <string name="delete_song_confirm_msg">Apakah Anda yakin ingin menghapus lagu ini dari penyimpanan perangkat?</string>
     <string name="delete_song_warning_msg">File akan dihapus secara permanen dari perangkat dan tidak dapat dipulihkan.</string>
     <string name="delete_song_confirm_btn">Hapus Permanen</string>
+
+    <!-- Playlist, Pustaka Detail & Baru Diputar -->
+    <string name="playlist_song_count">%1$d lagu</string>
+    <string name="playlist_rename">Ganti Nama Playlist</string>
+    <string name="playlist_delete">Hapus Playlist</string>
+    <string name="playlist_search_hint">Cari lagu atau artis dalam playlist…</string>
+    <string name="playlist_clear_search">Hapus pencarian</string>
+    <string name="action_play">Putar</string>
+    <string name="action_play_all">Putar Semua</string>
+    <string name="action_shuffle">Acak</string>
+    <string name="playlist_download_all_offline">Unduh Semua Offline (%1$d)</string>
+    <string name="playlist_downloading_progress">Mengunduh %1$d dari %2$d lagu…</string>
+    <string name="playlist_empty_songs">Belum ada lagu di playlist ini.\nTambahkan lagu dari tab Semua Lagu.</string>
+    <string name="search_no_matching_songs">Tidak ada lagu yang cocok dengan \"%1$s\"</string>
+    <string name="badge_offline">Offline</string>
+    <string name="badge_online">Online</string>
+    <string name="menu_download_offline">Unduh Offline</string>
+    <string name="menu_remove_from_playlist">Hapus dari playlist</string>
+    <string name="library_playlists_empty">Belum ada daftar putar</string>
+    <string name="library_playlists_empty_hint">Ketuk tombol + di kanan bawah untuk membuat playlist baru.</string>
+    <string name="library_add_all_to_queue">Tambah semua ke antrean</string>
+    <string name="library_about">Tentang</string>
+    <string name="library_about_summary">%1$s berisi %2$d lagu. Total durasi %3$s.</string>
+    <string name="library_search_detail_hint">Cari judul, artis, atau album…</string>
+    <string name="library_found_count">%1$d ditemukan</string>
+    <string name="library_empty_category">Belum ada lagu di %1$s</string>
+    <string name="library_refreshing_toast">Memperbarui pustaka…</string>
+    <string name="recently_played_subtitle">%1$d lagu diputar terakhir</string>
+    <string name="recently_played_clear">Bersihkan Riwayat</string>
+    <string name="recently_played_empty">Belum ada riwayat pemutaran.\nPutar lagu apa saja untuk melihatnya di sini.</string>
 </resources>

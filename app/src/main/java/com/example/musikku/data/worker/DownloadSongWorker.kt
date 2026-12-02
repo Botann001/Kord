@@ -241,6 +241,7 @@ class DownloadSongWorker(
 
             // Simpan entri file yang berhasil diunduh ke Room lokal melalui AppContainer database
             val database = context.appContainer.database
+            val existingSong = database.songDao().getSongById(songId)
 
             val downloadedSong = SongEntity(
                 id = songId,
@@ -249,11 +250,11 @@ class DownloadSongWorker(
                 album = album,
                 duration = duration,
                 contentUri = Uri.fromFile(targetFile).toString(), // Menggunakan URI file offline lokal
-                albumArtUri = albumArtUrl,
+                albumArtUri = albumArtUrl.ifBlank { existingSong?.albumArtUri.orEmpty() },
                 dateAdded = System.currentTimeMillis() / 1000,
                 size = targetFile.length(),
                 source = "DOWNLOADED",
-                isFavorite = false,
+                isFavorite = existingSong?.isFavorite ?: false,
                 filePath = targetFile.absolutePath
             )
 

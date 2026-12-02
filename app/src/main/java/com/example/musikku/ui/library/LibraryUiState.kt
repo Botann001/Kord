@@ -88,6 +88,7 @@ data class LibraryUiState(
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val sortOrder: SongSortOrder = SongSortOrder.TITLE_AZ,
     val recentSearches: List<String> = emptyList(),
+    val recentlyPlayedSongs: List<SongEntity> = emptyList(),
     val userName: String = "",
     val userAvatarUri: String = "",
     val userBio: String = "",

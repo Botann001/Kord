@@ -46,6 +46,10 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE id = :songId LIMIT 1")
     suspend fun getSongById(songId: Long): SongEntity?
 
+    /** Ambil daftar lagu berdasarkan sekumpulan ID. */
+    @Query("SELECT * FROM songs WHERE id IN (:ids)")
+    suspend fun getSongsByIds(ids: List<Long>): List<SongEntity>
+
     /** Ambil semua lagu hasil unduhan dari Jamendo. */
     @Query("SELECT * FROM songs WHERE source = 'DOWNLOADED' ORDER BY dateAdded DESC")
     fun getDownloadedSongs(): Flow<List<SongEntity>>

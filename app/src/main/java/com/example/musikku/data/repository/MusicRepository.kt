@@ -188,6 +188,11 @@ class MusicRepository(
     suspend fun cleanOrphanOnlineSongs() = withContext(Dispatchers.IO) {
         songDao.deleteOrphanOnlineSongs()
     }
+
+    /** Ambil daftar entitas lagu berdasarkan ID. */
+    suspend fun getSongsByIds(ids: List<Long>): List<SongEntity> = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) emptyList() else songDao.getSongsByIds(ids)
+    }
 }
 
 /** Alias SongRepository untuk kesesuaian dengan penamaan spesifikasi */

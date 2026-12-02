@@ -161,6 +161,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -229,15 +230,38 @@ fun LibraryScreen(
     }
 
     var selectedBottomTab by remember { mutableStateOf(AppBottomTab.BERANDA) }
+    val tabBackStack = remember { mutableStateListOf<AppBottomTab>() }
     var showSettingsScreen by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = showSettingsScreen) {
+    val navigateToTab: (AppBottomTab) -> Unit = { target ->
         showSettingsScreen = false
+        val nextTab = TabBackStackHelper.navigate(selectedBottomTab, target, tabBackStack)
+        if (nextTab != selectedBottomTab) {
+            selectedBottomTab = nextTab
+            if (target == AppBottomTab.SEARCH) {
+                viewModel.resetExploreToTrending()
+            }
+        }
     }
+
     val coroutineScope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    // Navigasi mundur antar tab (Search -> Pustaka -> Beranda) sebelum keluar aplikasi
+    BackHandler(enabled = !showSettingsScreen && !drawerState.isOpen && (tabBackStack.isNotEmpty() || selectedBottomTab != AppBottomTab.BERANDA)) {
+        selectedBottomTab = TabBackStackHelper.pop(tabBackStack)
+    }
+
+    BackHandler(enabled = showSettingsScreen && !drawerState.isOpen) {
+        showSettingsScreen = false
+    }
+
+    BackHandler(enabled = drawerState.isOpen) {
+        coroutineScope.launch { drawerState.close() }
+    }
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showStatsDialog by remember { mutableStateOf(false) }
+    var showRecentlyPlayedSheet by remember { mutableStateOf(false) }
     var showNowPlaying by remember { mutableStateOf(false) }
     var songForAddToPlaylist by remember { mutableStateOf<SongEntity?>(null) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
@@ -399,8 +423,7 @@ fun LibraryScreen(
                         },
                         onRecentlyPlayed = {
                             coroutineScope.launch { drawerState.close() }
-                            showSettingsScreen = false
-                            selectedBottomTab = AppBottomTab.PUSTAKA
+                            showRecentlyPlayedSheet = true
                         },
                         onOpenSettings = {
                             coroutineScope.launch { drawerState.close() }
@@ -430,13 +453,7 @@ fun LibraryScreen(
                         }
                         ModernBottomNavigationBar(
                             selectedTab = if (showSettingsScreen) null else selectedBottomTab,
-                            onTabSelected = { tab ->
-                                showSettingsScreen = false
-                                selectedBottomTab = tab
-                                if (tab == AppBottomTab.SEARCH) {
-                                    viewModel.resetExploreToTrending()
-                                }
-                            }
+                            onTabSelected = navigateToTab
                         )
                     }
                 }
@@ -539,7 +556,15 @@ fun LibraryScreen(
                                     onAddToQueue = viewModel::addToQueue,
                                     onPlayNext = viewModel::playNext,
                                     onAddToPlaylist = { songForAddToPlaylist = it },
-                                    onDeleteSong = { songToDelete = it }
+                                    onDeleteSong = { songToDelete = it },
+                                    onRefresh = {
+                                        viewModel.refreshLibrary()
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            context.getString(R.string.library_refreshing_toast),
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 )
                             }
                             AppBottomTab.SEARCH -> {
@@ -690,7 +715,26 @@ fun LibraryScreen(
             },
             onRenamePlaylist = { newName ->
                 viewModel.renamePlaylist(playlist.id, newName)
-            }
+            },
+            downloadingIds = uiState.youTubeState.downloadingIds,
+            downloadProgress = uiState.youTubeState.downloadProgress,
+            onPlayNext = viewModel::playNext,
+            onAddToQueue = viewModel::addToQueue,
+            onDownloadSong = viewModel::downloadPlaylistSong,
+            onDownloadAllOffline = viewModel::downloadAllSongsInPlaylist
+        )
+    }
+
+    // Sheet Riwayat Baru Diputar
+    if (showRecentlyPlayedSheet) {
+        RecentlyPlayedSheet(
+            songs = uiState.recentlyPlayedSongs,
+            currentSongId = playbackState.currentSong?.id,
+            onDismiss = { showRecentlyPlayedSheet = false },
+            onPlaySong = { songs, index ->
+                viewModel.playAll(songs, index)
+            },
+            onClearHistory = viewModel::clearRecentlyPlayed
         )
     }
 
@@ -2025,6 +2069,31 @@ enum class AppBottomTab {
     BERANDA,
     PUSTAKA,
     SEARCH
+}
+
+internal object TabBackStackHelper {
+    fun navigate(
+        currentTab: AppBottomTab,
+        targetTab: AppBottomTab,
+        backStack: MutableList<AppBottomTab>
+    ): AppBottomTab {
+        if (targetTab == currentTab) return currentTab
+        if (targetTab == AppBottomTab.BERANDA) {
+            backStack.clear()
+        } else {
+            backStack.remove(targetTab)
+            backStack.add(currentTab)
+        }
+        return targetTab
+    }
+
+    fun pop(backStack: MutableList<AppBottomTab>): AppBottomTab {
+        return if (backStack.isNotEmpty()) {
+            backStack.removeAt(backStack.lastIndex)
+        } else {
+            AppBottomTab.BERANDA
+        }
+    }
 }
 
 @Composable

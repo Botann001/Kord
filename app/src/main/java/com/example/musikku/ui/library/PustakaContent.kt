@@ -162,6 +162,7 @@ fun PustakaContent(
     onPlayNext: (SongEntity) -> Unit,
     onAddToPlaylist: (SongEntity) -> Unit,
     onDeleteSong: (SongEntity) -> Unit,
+    onRefresh: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var activeCategory by remember { mutableStateOf<PustakaCategory?>(null) }
@@ -185,6 +186,36 @@ fun PustakaContent(
     val titleCache = stringResource(R.string.library_cache)
     val titleUploaded = stringResource(R.string.library_uploaded)
     val titleLocal = stringResource(R.string.library_local)
+
+    val sortedSongs = remember(songs, sortOrder) {
+        when (sortOrder) {
+            PustakaSortOrder.DATE_ADDED -> songs.sortedByDescending { it.id }
+            PustakaSortOrder.NAME -> songs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
+            PustakaSortOrder.DATE_MODIFIED -> songs.sortedByDescending { it.dateAdded }
+        }
+    }
+
+    val sortedPlaylists = remember(playlists, sortOrder) {
+        when (sortOrder) {
+            PustakaSortOrder.DATE_ADDED -> playlists.sortedByDescending { it.createdAt }
+            PustakaSortOrder.NAME -> playlists.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            PustakaSortOrder.DATE_MODIFIED -> playlists.sortedByDescending { it.id }
+        }
+    }
+
+    val albumGroups = remember(sortedSongs) { sortedSongs.groupBy { it.album.ifBlank { "Unknown Album" } } }
+
+    val sortedAlbumNames = remember(albumGroups, sortOrder) {
+        when (sortOrder) {
+            PustakaSortOrder.DATE_ADDED -> albumGroups.entries
+                .sortedByDescending { entry -> entry.value.maxOfOrNull { it.id } ?: 0L }
+                .map { it.key }
+            PustakaSortOrder.NAME -> albumGroups.keys.sortedWith(String.CASE_INSENSITIVE_ORDER)
+            PustakaSortOrder.DATE_MODIFIED -> albumGroups.entries
+                .sortedByDescending { entry -> entry.value.maxOfOrNull { it.dateAdded } ?: 0L }
+                .map { it.key }
+        }
+    }
 
     val systemFolders = remember(favoriteSongs.size, songs.size, titleFavorites, titleDownloaded, titleTop50, titleCache, titleUploaded, titleLocal) {
         listOf(
@@ -227,8 +258,6 @@ fun PustakaContent(
         )
     }
 
-    val albumGroups = remember(songs) { songs.groupBy { it.album.ifBlank { "Unknown Album" } } }
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -244,6 +273,7 @@ fun PustakaContent(
                 currentSongId = currentSongId,
                 isPlaying = isPlaying,
                 onBack = { activeCategory = null },
+                onRefresh = onRefresh,
                 onSongClick = onSongWithQueueClick,
                 onPlayAll = onPlayAll,
                 onShuffleAll = onShuffleAll,
@@ -445,7 +475,7 @@ fun PustakaContent(
 
                 if (activeFilter == PustakaFilter.SONGS) {
                     // Tampilkan daftar lagu jika filter Lagu dipilih
-                    items(songs, key = { it.id }) { song ->
+                    items(sortedSongs, key = { it.id }) { song ->
                         PustakaSongRow(
                             song = song,
                             isPlaying = isPlaying && currentSongId == song.id,
@@ -458,7 +488,7 @@ fun PustakaContent(
                     }
                 } else if (activeFilter == PustakaFilter.ALBUMS) {
                     // Tampilkan grup album
-                    items(albumGroups.keys.toList()) { albumName ->
+                    items(sortedAlbumNames) { albumName ->
                         val albumSongs = albumGroups[albumName] ?: emptyList()
                         Surface(
                             onClick = { onPlayAll(albumSongs, 0) },
@@ -496,6 +526,55 @@ fun PustakaContent(
                             }
                         }
                     }
+                } else if (activeFilter == PustakaFilter.PLAYLISTS) {
+                    if (sortedPlaylists.isEmpty()) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 40.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
+                                    contentDescription = null,
+                                    tint = Color(0xFF9EA695),
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.library_playlists_empty),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = stringResource(R.string.library_playlists_empty_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMuted
+                                )
+                            }
+                        }
+                    } else if (viewMode == PustakaViewMode.GRID) {
+                        item {
+                            PustakaPlaylistGridRows(
+                                playlists = sortedPlaylists,
+                                onPlaylistClick = onPlaylistClick
+                            )
+                        }
+                    } else {
+                        items(sortedPlaylists, key = { it.id }) { pl ->
+                            PustakaPlaylistListRow(
+                                playlist = pl,
+                                onClick = { onPlaylistClick(pl) }
+                            )
+                            HorizontalDivider(
+                                color = Color.White.copy(alpha = 0.06f),
+                                thickness = 1.dp,
+                                modifier = Modifier.padding(start = 66.dp)
+                            )
+                        }
+                    }
                 } else if (viewMode == PustakaViewMode.GRID) {
                     // Mode Grid 3 Kolom Sesuai Gambar 1
                     item {
@@ -531,7 +610,7 @@ fun PustakaContent(
                             }
 
                             // Playlist pengguna tambahan
-                            if (playlists.isNotEmpty() && activeFilter != PustakaFilter.SONGS) {
+                            if (sortedPlaylists.isNotEmpty()) {
                                 Text(
                                     text = stringResource(R.string.library_your_playlists),
                                     style = MaterialTheme.typography.titleMedium,
@@ -540,26 +619,10 @@ fun PustakaContent(
                                     modifier = Modifier.padding(top = 8.dp)
                                 )
 
-                                val chunkedPlaylists = playlists.chunked(3)
-                                chunkedPlaylists.forEach { rowPlaylists ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        rowPlaylists.forEach { pl ->
-                                            Box(modifier = Modifier.weight(1f)) {
-                                                PustakaPlaylistGridCard(
-                                                    playlist = pl,
-                                                    onClick = { onPlaylistClick(pl) }
-                                                )
-                                            }
-                                        }
-                                        // Isi spacer kosong jika kurang dari 3
-                                        repeat(3 - rowPlaylists.size) {
-                                            Spacer(modifier = Modifier.weight(1f))
-                                        }
-                                    }
-                                }
+                                PustakaPlaylistGridRows(
+                                    playlists = sortedPlaylists,
+                                    onPlaylistClick = onPlaylistClick
+                                )
                             }
                         }
                     }
@@ -578,10 +641,10 @@ fun PustakaContent(
                     }
 
                     // Playlist Pengguna pada mode list
-                    if (playlists.isNotEmpty()) {
+                    if (sortedPlaylists.isNotEmpty()) {
                         item {
                             Text(
-                                text = "Daftar Putar",
+                                text = stringResource(R.string.library_your_playlists),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -589,49 +652,11 @@ fun PustakaContent(
                             )
                         }
 
-                        items(playlists, key = { it.id }) { pl ->
-                            Surface(
-                                onClick = { onPlaylistClick(pl) },
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.Transparent,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(52.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(Color(0xFF353A2F)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
-                                            contentDescription = null,
-                                            tint = Color(0xFFD6DEC9),
-                                            modifier = Modifier.size(26.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = pl.name,
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
-                                        )
-                                        Text(
-                                            text = "${pl.songCount} lagu",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = TextMuted
-                                        )
-                                    }
-                                }
-                            }
+                        items(sortedPlaylists, key = { it.id }) { pl ->
+                            PustakaPlaylistListRow(
+                                playlist = pl,
+                                onClick = { onPlaylistClick(pl) }
+                            )
                             HorizontalDivider(
                                 color = Color.White.copy(alpha = 0.06f),
                                 thickness = 1.dp,
@@ -843,6 +868,82 @@ private fun PustakaListRow(
     }
 }
 
+@Composable
+private fun PustakaPlaylistGridRows(
+    playlists: List<PlaylistWithCount>,
+    onPlaylistClick: (PlaylistWithCount) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        playlists.chunked(3).forEach { rowPlaylists ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                rowPlaylists.forEach { pl ->
+                    Box(modifier = Modifier.weight(1f)) {
+                        PustakaPlaylistGridCard(
+                            playlist = pl,
+                            onClick = { onPlaylistClick(pl) }
+                        )
+                    }
+                }
+                repeat(3 - rowPlaylists.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PustakaPlaylistListRow(
+    playlist: PlaylistWithCount,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF353A2F)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.PlaylistPlay,
+                    contentDescription = null,
+                    tint = Color(0xFFD6DEC9),
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = playlist.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = stringResource(R.string.playlist_song_count, playlist.songCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted
+                )
+            }
+        }
+    }
+}
+
 /**
  * Tampilan detail sub-kategori ketika kartu (Disukai, Local, Diunduh, dll) diketuk.
  * Disesuaikan persis dengan screenshot tampilan Lagu Local (Hero, Putar, Acak, About, Sortir, dan Search Bar).
@@ -855,6 +956,7 @@ private fun SubCategoryDetailView(
     currentSongId: Long?,
     isPlaying: Boolean,
     onBack: () -> Unit,
+    onRefresh: () -> Unit,
     onSongClick: (SongEntity, List<SongEntity>) -> Unit,
     onPlayAll: (List<SongEntity>, Int) -> Unit,
     onShuffleAll: (List<SongEntity>) -> Unit,
@@ -961,7 +1063,7 @@ private fun SubCategoryDetailView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    onClick = { /* Refresh */ },
+                    onClick = onRefresh,
                     shape = CircleShape,
                     color = Color(0xFF383D31),
                     modifier = Modifier.size(44.dp)
@@ -1023,7 +1125,7 @@ private fun SubCategoryDetailView(
                     Box(modifier = Modifier.weight(1f)) {
                         if (searchQuery.isEmpty()) {
                             Text(
-                                text = "Cari judul, artis, atau album...",
+                                text = stringResource(R.string.library_search_detail_hint),
                                 color = TextMuted,
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -1132,7 +1234,7 @@ private fun SubCategoryDetailView(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Putar",
+                                text = stringResource(R.string.action_play),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 color = Color.Black
@@ -1162,7 +1264,7 @@ private fun SubCategoryDetailView(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Acak",
+                                text = stringResource(R.string.action_shuffle),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
                                 color = Color.White
@@ -1181,7 +1283,7 @@ private fun SubCategoryDetailView(
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "Opsi",
+                                    contentDescription = stringResource(R.string.song_options),
                                     tint = Color.White,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -1192,14 +1294,14 @@ private fun SubCategoryDetailView(
                             onDismissRequest = { showMoreMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Tambah semua ke antrean") },
+                                text = { Text(stringResource(R.string.library_add_all_to_queue)) },
                                 onClick = {
                                     filteredSongs.forEach { onAddToQueue(it) }
                                     showMoreMenu = false
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Putar berikutnya") },
+                                text = { Text(stringResource(R.string.menu_play_next)) },
                                 onClick = {
                                     filteredSongs.firstOrNull()?.let { onPlayNext(it) }
                                     showMoreMenu = false
@@ -1218,14 +1320,14 @@ private fun SubCategoryDetailView(
                         .padding(vertical = 8.dp)
                 ) {
                     Text(
-                        text = "About",
+                        text = stringResource(R.string.library_about),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "$title features ${displaySongs.size} lagu. Combined duration is $formattedDuration.",
+                        text = stringResource(R.string.library_about_summary, title, displaySongs.size, formattedDuration),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextMuted,
                         lineHeight = 20.sp
@@ -1287,7 +1389,7 @@ private fun SubCategoryDetailView(
 
                     if (searchQuery.isNotEmpty()) {
                         Text(
-                            text = "${filteredSongs.size} ditemukan",
+                            text = stringResource(R.string.library_found_count, filteredSongs.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF67E8A6)
                         )
@@ -1318,7 +1420,11 @@ private fun SubCategoryDetailView(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (searchQuery.isNotEmpty()) "Tidak ada lagu yang cocok dengan \"$searchQuery\"" else "Belum ada lagu di $title",
+                            text = if (searchQuery.isNotEmpty()) {
+                                stringResource(R.string.search_no_matching_songs, searchQuery)
+                            } else {
+                                stringResource(R.string.library_empty_category, title)
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextMuted
                         )

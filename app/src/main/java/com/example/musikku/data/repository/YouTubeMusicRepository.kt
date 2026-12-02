@@ -352,18 +352,32 @@ class YouTubeMusicRepository(
         if (streamResult.isFailure) {
             return@withContext Result.failure(streamResult.exceptionOrNull() ?: Exception("Gagal mengekstrak stream audio YouTube"))
         }
-        val song = streamResult.getOrThrow()
-        val directUrl = song.contentUri
-        val safeId = song.id
+        val song = streamResult.getOrThrow().copy(
+            title = track.title,
+            artist = track.author ?: "YouTube Music",
+            album = "YouTube Music",
+            duration = track.lengthSeconds * 1000L,
+            albumArtUri = track.thumbnailUrl ?: ""
+        )
+        enqueueSongDownload(song)
+    }
+
+    /**
+     * Daftarkan tugas pengunduhan langsung dari SongEntity yang sudah memiliki URL audio HTTP aktif.
+     */
+    suspend fun enqueueSongDownload(song: SongEntity): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!song.contentUri.startsWith("http")) {
+            return@withContext Result.failure(IllegalArgumentException("URL stream audio tidak valid untuk diunduh"))
+        }
 
         val inputData = Data.Builder()
-            .putLong(DownloadSongWorker.KEY_SONG_ID, safeId)
-            .putString(DownloadSongWorker.KEY_TITLE, track.title)
-            .putString(DownloadSongWorker.KEY_ARTIST, track.author ?: "YouTube Music")
-            .putString(DownloadSongWorker.KEY_ALBUM, "YouTube Music")
-            .putLong(DownloadSongWorker.KEY_DURATION, track.lengthSeconds * 1000L)
-            .putString(DownloadSongWorker.KEY_DOWNLOAD_URL, directUrl)
-            .putString(DownloadSongWorker.KEY_ALBUM_ART_URL, track.thumbnailUrl ?: "")
+            .putLong(DownloadSongWorker.KEY_SONG_ID, song.id)
+            .putString(DownloadSongWorker.KEY_TITLE, song.title)
+            .putString(DownloadSongWorker.KEY_ARTIST, song.artist.ifBlank { "YouTube Music" })
+            .putString(DownloadSongWorker.KEY_ALBUM, song.album.ifBlank { "YouTube Music" })
+            .putLong(DownloadSongWorker.KEY_DURATION, song.duration)
+            .putString(DownloadSongWorker.KEY_DOWNLOAD_URL, song.contentUri)
+            .putString(DownloadSongWorker.KEY_ALBUM_ART_URL, song.albumArtUri)
             .build()
 
         val isWifiOnly = settingsRepository.downloadOnlyWifi.first()
@@ -377,8 +391,8 @@ class YouTubeMusicRepository(
             .setInputData(inputData)
             .setConstraints(constraints)
             .addTag("download_track")
-            .addTag("download_${safeId}")
-            .addTag("song_${safeId}")
+            .addTag("download_${song.id}")
+            .addTag("song_${song.id}")
             .build()
 
         WorkManager.getInstance(context).enqueue(workRequest)
