@@ -3,6 +3,7 @@ package com.example.musikku.ui.library
 import com.example.musikku.data.local.dao.PlaylistWithCount
 import com.example.musikku.data.local.entity.SongEntity
 import com.example.musikku.data.preferences.AppLanguage
+import com.example.musikku.data.preferences.AudioQuality
 import com.example.musikku.data.preferences.ThemeMode
 import com.example.musikku.data.remote.dto.JamendoTrackDto
 
@@ -27,6 +28,10 @@ enum class ExploreSourceTab {
 
 data class YouTubeSearchState(
     val query: String = "",
+    val liveQuery: String = "",
+    val suggestions: List<String> = emptyList(),
+    val instantResults: List<com.example.musikku.data.remote.youtube.YouTubeSearchItemDto> = emptyList(),
+    val isLoadingInstant: Boolean = false,
     val results: List<com.example.musikku.data.remote.youtube.YouTubeSearchItemDto> = emptyList(),
     val trendingTracks: List<com.example.musikku.data.remote.youtube.YouTubeSearchItemDto> = emptyList(),
     val isSearching: Boolean = false,
@@ -86,6 +91,7 @@ data class LibraryUiState(
     val downloadOnlyWifi: Boolean = true,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
+    val audioQuality: AudioQuality = AudioQuality.HIGH,
     val sortOrder: SongSortOrder = SongSortOrder.TITLE_AZ,
     val recentSearches: List<String> = emptyList(),
     val recentlyPlayedSongs: List<SongEntity> = emptyList(),

@@ -1,7 +1,7 @@
 {
   "name": "kord-desktop",
-  "version": "1.3.0",
-  "description": "Kord Desktop — Modern music player with light sky blue & frosted glassmorphism UI",
+  "version": "1.4.0",
+  "description": "Kord Desktop — Modern music player with Monochrome Glassmorphism UI",
   "main": "main.js",
   "scripts": {
     "start": "electron .",

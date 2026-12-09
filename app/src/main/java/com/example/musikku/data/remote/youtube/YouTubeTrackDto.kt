@@ -38,13 +38,21 @@ data class YouTubeSearchItemDto(
     val isUpcoming: Boolean = false
 ) {
     /**
-     * Dapatkan URL thumbnail terbaik untuk ditampilkan di antarmuka.
+     * Dapatkan URL thumbnail terbaik tanpa letterbox hitam 4:3 untuk ditampilkan di antarmuka.
      */
     val thumbnailUrl: String
         get() {
-            // Gunakan thumbnail statis YouTube yang selalu valid dan beresolusi tinggi jika ada videoId
+            val squareThumb = videoThumbnails?.lastOrNull { thumb ->
+                val url = thumb.url.orEmpty()
+                val w = thumb.width ?: 0
+                val h = thumb.height ?: 0
+                url.isNotBlank() && ((w >= 200 && w == h) || url.contains("lh3.googleusercontent.com"))
+            }?.url
+            if (!squareThumb.isNullOrBlank()) {
+                return squareThumb
+            }
             if (videoId.isNotBlank()) {
-                return "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+                return "https://i.ytimg.com/vi/$videoId/maxresdefault.jpg"
             }
             return videoThumbnails?.lastOrNull()?.url.orEmpty()
         }

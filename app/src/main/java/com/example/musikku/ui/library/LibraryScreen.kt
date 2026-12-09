@@ -201,6 +201,7 @@ fun LibraryScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
+    val nowPlayingFullCover by viewModel.nowPlayingFullCover.collectAsStateWithLifecycle()
 
 
     val permissionsToRequest = remember {
@@ -467,6 +468,7 @@ fun LibraryScreen(
                     com.example.musikku.ui.settings.SettingsScreen(
                         currentThemeMode = uiState.themeMode,
                         currentLanguage = uiState.appLanguage,
+                        currentAudioQuality = uiState.audioQuality,
                         downloadOnlyWifi = uiState.downloadOnlyWifi,
                         sleepTimerSeconds = playbackState.sleepTimerRemainingSeconds,
                         contentPadding = innerPadding,
@@ -479,6 +481,7 @@ fun LibraryScreen(
                         onOpenProfile = { coroutineScope.launch { drawerState.open() } },
                         onThemeModeChanged = viewModel::setThemeMode,
                         onLanguageChanged = viewModel::setAppLanguage,
+                        onAudioQualityChanged = viewModel::setAudioQuality,
                         onToggleDownloadOnlyWifi = viewModel::toggleDownloadOnlyWifi,
                         onSetSleepTimer = viewModel::setSleepTimer,
                         onCancelSleepTimer = viewModel::cancelSleepTimer
@@ -589,6 +592,7 @@ fun LibraryScreen(
                                     userAvatarUri = uiState.userAvatarUri,
                                     onOpenProfile = { coroutineScope.launch { drawerState.open() } },
                                     onYouTubeSearch = viewModel::searchYouTube,
+                                    onYouTubeQueryInputChanged = viewModel::onYouTubeQueryInputChanged,
                                     onYouTubePlay = viewModel::playYouTubeTrack,
                                     onYouTubeAddToQueue = viewModel::addYouTubeTrackToQueue,
                                     onYouTubeAddToPlaylist = { track -> pendingYouTubeTrackForPlaylist = track },
@@ -798,7 +802,10 @@ fun LibraryScreen(
             onDownload = viewModel::downloadCurrentPlayingSong,
             onCancelDownload = viewModel::cancelCurrentPlayingDownload,
             lyricsState = lyricsState,
-            onRetryLyrics = { viewModel.fetchLyrics() }
+            onRetryLyrics = { viewModel.fetchLyrics() },
+            isFullScreenCover = nowPlayingFullCover,
+            onToggleFullScreenCover = viewModel::setNowPlayingFullCover,
+            onShuffleQueue = viewModel::shuffleQueue
         )
     }
 

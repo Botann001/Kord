@@ -18,9 +18,19 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.example.musikku.data.preferences.AudioQuality
 import com.example.musikku.data.preferences.SettingsRepository
 import com.example.musikku.data.worker.DownloadSongWorker
 import kotlinx.coroutines.flow.first
+
+data class YouTubeAudioCandidate(
+    val itag: Int,
+    val bitrateKbps: Int,
+    val mimeType: String,
+    val isOpus: Boolean,
+    val isM4a: Boolean,
+    val url: String
+)
 
 /**
  * Repository untuk pencarian dan pemutaran audio YouTube Music via Invidious / Piped API.
@@ -39,6 +49,60 @@ class YouTubeMusicRepository(
 
         /** Jumlah maksimum percobaan instance sebelum menyerah */
         private const val MAX_RETRY_ATTEMPTS = 5
+
+        fun selectBestAudioStream(
+            candidates: List<YouTubeAudioCandidate>,
+            quality: AudioQuality,
+            forDownload: Boolean = false
+        ): YouTubeAudioCandidate? {
+            val valid = candidates.filter { it.url.isNotBlank() }
+            if (valid.isEmpty()) return null
+
+            if (forDownload) {
+                return when (quality) {
+                    AudioQuality.SAVER -> {
+                        valid.firstOrNull { it.itag == 139 }
+                            ?: valid.filter { it.isM4a && it.bitrateKbps > 0 }.minByOrNull { it.bitrateKbps }
+                            ?: valid.filter { it.bitrateKbps in 1..96 }.minByOrNull { it.bitrateKbps }
+                            ?: valid.filter { it.bitrateKbps > 0 }.minByOrNull { it.bitrateKbps }
+                            ?: valid.first()
+                    }
+                    AudioQuality.HIGH, AudioQuality.STANDARD -> {
+                        valid.firstOrNull { it.itag == 140 }
+                            ?: valid.filter { it.isM4a }.maxByOrNull { it.bitrateKbps }
+                            ?: valid.firstOrNull { it.itag == 251 }
+                            ?: valid.maxByOrNull { it.bitrateKbps }
+                            ?: valid.first()
+                    }
+                }
+            }
+
+            return when (quality) {
+                AudioQuality.HIGH -> {
+                    valid.firstOrNull { it.itag == 251 }
+                        ?: valid.filter { it.isOpus }.maxByOrNull { it.bitrateKbps }
+                        ?: valid.filter { it.bitrateKbps > 0 }.maxByOrNull { it.bitrateKbps }
+                        ?: valid.firstOrNull { it.itag == 140 }
+                        ?: valid.first()
+                }
+                AudioQuality.STANDARD -> {
+                    valid.firstOrNull { it.itag == 140 }
+                        ?: valid.filter { it.isM4a }.maxByOrNull { it.bitrateKbps }
+                        ?: valid.firstOrNull { it.itag == 251 }
+                        ?: valid.firstOrNull { it.itag == 250 }
+                        ?: valid.maxByOrNull { it.bitrateKbps }
+                        ?: valid.first()
+                }
+                AudioQuality.SAVER -> {
+                    valid.firstOrNull { it.itag == 249 }
+                        ?: valid.firstOrNull { it.itag == 139 }
+                        ?: valid.firstOrNull { it.itag == 250 }
+                        ?: valid.filter { it.bitrateKbps in 1..96 }.minByOrNull { it.bitrateKbps }
+                        ?: valid.filter { it.bitrateKbps > 0 }.minByOrNull { it.bitrateKbps }
+                        ?: valid.first()
+                }
+            }
+        }
     }
 
     /**
@@ -85,7 +149,13 @@ class YouTubeMusicRepository(
                         authorUrl = infoItem.uploaderUrl,
                         lengthSeconds = infoItem.duration.let { if (it > 0) it else 0L },
                         viewCount = infoItem.viewCount.let { if (it > 0) it else 0L },
-                        videoThumbnails = null
+                        videoThumbnails = infoItem.thumbnails.map { img ->
+                            com.example.musikku.data.remote.youtube.YouTubeThumbnailDto(
+                                url = img.url,
+                                width = img.width,
+                                height = img.height
+                            )
+                        }
                     )
                 } else null
             } else null
@@ -179,6 +249,60 @@ class YouTubeMusicRepository(
     }
 
     /**
+     * Ambil saran kata kunci pencarian cepat dari YouTube (termasuk koreksi typo).
+     */
+    suspend fun getSearchSuggestions(query: String): List<String> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return@withContext emptyList()
+        return@withContext try {
+            org.schabi.newpipe.extractor.ServiceList.YouTube
+                .suggestionExtractor
+                .suggestionList(trimmed)
+                .orEmpty()
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    /**
+     * Pencarian cepat halaman pertama saat mengetik tanpa mengubah state pagination utama.
+     */
+    suspend fun searchInstantMusic(query: String): Result<List<YouTubeSearchItemDto>> = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            return@withContext Result.success(emptyList())
+        }
+
+        try {
+            val queryHandler = org.schabi.newpipe.extractor.ServiceList.YouTube.searchQHFactory.fromQuery(trimmed)
+            val searchInfo = org.schabi.newpipe.extractor.search.SearchInfo.getInfo(
+                org.schabi.newpipe.extractor.ServiceList.YouTube,
+                queryHandler
+            )
+            val items = extractStreamItems(searchInfo.relatedItems)
+            if (items.isNotEmpty()) {
+                return@withContext Result.success(items)
+            }
+        } catch (e: Throwable) {
+            Log.w(TAG, "Instant search NewPipe gagal untuk '$trimmed': ${e.message}")
+        }
+
+        val base = instanceManager.getWorkingInstance()
+        return@withContext try {
+            val endpoint = "$base/api/v1/search"
+            val items = apiService.searchVideos(endpoint = endpoint, query = trimmed, type = "video", page = 1)
+            val validItems = items.filter { it.videoId.isNotBlank() }
+            if (validItems.isNotEmpty()) {
+                instanceManager.markSuccess(base)
+            }
+            Result.success(validItems)
+        } catch (e: Exception) {
+            instanceManager.markFailed(base)
+            Result.failure(e)
+        }
+    }
+
+    /**
      * Memuat halaman lagu berikutnya (Infinite Scroll / Muat Lebih Banyak) untuk pencarian aktif.
      */
     suspend fun loadMoreSearchResults(): Result<List<YouTubeSearchItemDto>> = withContext(Dispatchers.IO) {
@@ -240,17 +364,23 @@ class YouTubeMusicRepository(
 
     /**
      * Resolusi URL stream audio langsung dari YouTube untuk video tertentu.
-     * Memprioritaskan format AAC 128kbps (itag 140 / m4a) yang paling optimal untuk ExoPlayer.
+     * Streaming memprioritaskan Opus tertinggi (itag 251) sesuai preferensi kualitas audio,
+     * sedangkan unduhan memprioritaskan AAC M4A (itag 140) agar kompatibel di pemutar offline.
      */
-    suspend fun resolveAudioStream(item: YouTubeSearchItemDto): Result<SongEntity> = withContext(Dispatchers.IO) {
+    suspend fun resolveAudioStream(
+        item: YouTubeSearchItemDto,
+        forDownload: Boolean = false
+    ): Result<SongEntity> = withContext(Dispatchers.IO) {
         val videoId = item.videoId
         if (videoId.isBlank()) {
             return@withContext Result.failure(Exception("ID video YouTube tidak valid"))
         }
 
+        val quality = settingsRepository.audioQuality.first()
+
         // ─── 1. Prioritas Utama: Ekstrak audio stream langsung di HP via NewPipeExtractor ───
         try {
-            Log.d(TAG, "Mencoba ekstraksi langsung di HP via NewPipeExtractor untuk videoId=$videoId")
+            Log.d(TAG, "Mencoba ekstraksi langsung di HP via NewPipeExtractor untuk videoId=$videoId (quality=$quality, forDownload=$forDownload)")
             val videoUrl = "https://www.youtube.com/watch?v=$videoId"
             val streamInfo = org.schabi.newpipe.extractor.stream.StreamInfo.getInfo(
                 org.schabi.newpipe.extractor.ServiceList.YouTube,
@@ -259,14 +389,32 @@ class YouTubeMusicRepository(
 
             val audioStreams = streamInfo.audioStreams
             if (!audioStreams.isNullOrEmpty()) {
-                // Prioritaskan M4A (itag 140) yang paling optimal untuk ExoPlayer Android
-                val bestAudio = audioStreams.firstOrNull { it.itag == 140 }
-                    ?: audioStreams.maxByOrNull { it.averageBitrate }
-                    ?: audioStreams.first()
+                val candidates = audioStreams.map { stream ->
+                    val mimeType = stream.format?.mimeType.orEmpty()
+                    val codec = stream.codec.orEmpty()
+                    val isOpus = stream.itag in setOf(251, 250, 249) ||
+                        codec.contains("opus", ignoreCase = true) ||
+                        mimeType.contains("webm", ignoreCase = true)
+                    val isM4a = stream.itag in setOf(140, 139, 141) ||
+                        mimeType.contains("mp4", ignoreCase = true) ||
+                        stream.format?.suffix.equals("m4a", ignoreCase = true)
+                    YouTubeAudioCandidate(
+                        itag = stream.itag,
+                        bitrateKbps = stream.averageBitrate,
+                        mimeType = mimeType,
+                        isOpus = isOpus,
+                        isM4a = isM4a,
+                        url = stream.content.orEmpty()
+                    )
+                }
 
-                val directUrl = bestAudio.content
+                val bestAudio = selectBestAudioStream(candidates, quality, forDownload)
+                val directUrl = bestAudio?.url
                 if (!directUrl.isNullOrBlank()) {
-                    Log.d(TAG, "Sukses mengekstrak audio via NewPipeExtractor! itag=${bestAudio.itag}, bitrate=${bestAudio.averageBitrate}")
+                    Log.d(
+                        TAG,
+                        "Sukses mengekstrak audio via NewPipeExtractor! itag=${bestAudio.itag}, bitrate=${bestAudio.bitrateKbps}kbps, quality=$quality, forDownload=$forDownload"
+                    )
                     val songEntity = item.toSongEntity(streamUrl = directUrl)
                     return@withContext Result.success(songEntity)
                 }
@@ -292,19 +440,36 @@ class YouTubeMusicRepository(
                 val endpoint = "$base/api/v1/videos/$videoId?local=true"
                 val details = apiService.getVideoDetails(endpoint)
 
-                // 1. Prioritaskan adaptive format AAC m4a (itag 140)
-                val m4aStream = details.adaptiveFormats?.firstOrNull {
-                    it.itag == "140" || (it.container?.equals("m4a", ignoreCase = true) == true) ||
-                            (it.type?.contains("audio/mp4", ignoreCase = true) == true)
-                }
+                val invidiousCandidates = details.adaptiveFormats
+                    ?.filter { it.type?.startsWith("audio/", ignoreCase = true) == true }
+                    ?.map { fmt ->
+                        val itagInt = fmt.itag?.toIntOrNull() ?: -1
+                        val bitrateKbps = (fmt.bitrate?.toIntOrNull() ?: 0).let { raw ->
+                            if (raw > 1000) raw / 1000 else raw
+                        }
+                        val mimeType = fmt.type.orEmpty()
+                        val encoding = fmt.encoding.orEmpty()
+                        val isOpus = itagInt in setOf(251, 250, 249) ||
+                            encoding.contains("opus", ignoreCase = true) ||
+                            mimeType.contains("opus", ignoreCase = true) ||
+                            mimeType.contains("webm", ignoreCase = true)
+                        val isM4a = itagInt in setOf(140, 139, 141) ||
+                            fmt.container.equals("m4a", ignoreCase = true) ||
+                            mimeType.contains("audio/mp4", ignoreCase = true)
+                        YouTubeAudioCandidate(
+                            itag = itagInt,
+                            bitrateKbps = bitrateKbps,
+                            mimeType = mimeType,
+                            isOpus = isOpus,
+                            isM4a = isM4a,
+                            url = fmt.url
+                        )
+                    }.orEmpty()
 
-                // 2. Fallback ke stream audio lainnya (misal webm opus itag 251/250/249)
-                val anyAudioStream = m4aStream ?: details.adaptiveFormats?.firstOrNull {
-                    it.type?.startsWith("audio/", ignoreCase = true) == true
-                }
+                val selectedAudio = selectBestAudioStream(invidiousCandidates, quality, forDownload)
 
-                // 3. Fallback terakhir ke formatStream kombinasi (itag 18 mp4)
-                val rawStreamUrl = anyAudioStream?.url
+                // Fallback terakhir ke formatStream kombinasi (itag 18 mp4)
+                val rawStreamUrl = selectedAudio?.url
                     ?: details.formatStreams?.firstOrNull { it.url.isNotBlank() }?.url
 
                 if (!rawStreamUrl.isNullOrBlank()) {
@@ -350,7 +515,7 @@ class YouTubeMusicRepository(
      * Daftarkan tugas pengunduhan audio YouTube ke WorkManager agar tersimpan secara lokal dan dapat diputar offline.
      */
     suspend fun downloadTrack(track: YouTubeSearchItemDto): Result<Unit> = withContext(Dispatchers.IO) {
-        val streamResult = resolveAudioStream(track)
+        val streamResult = resolveAudioStream(track, forDownload = true)
         if (streamResult.isFailure) {
             return@withContext Result.failure(streamResult.exceptionOrNull() ?: Exception("Gagal mengekstrak stream audio YouTube"))
         }

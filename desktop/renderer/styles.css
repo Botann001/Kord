@@ -44,6 +44,99 @@
   --font-body: 'Instrument Sans', system-ui, sans-serif;
 }
 
+/* ─── Tema Default: Monochrome Glassmorphism (Selaras Kord Android) ──── */
+body[data-theme="monochrome"] {
+  --bg: #090A0D;
+  --text: #F3F4F6;
+  --muted: #9CA3AF;
+  --accent: #F3F4F6;
+  --on-accent: #0A0B0D;
+  --teal: #D1D5DB;
+  --cool: #E5E7EB;
+  --offline: #F3F4F6;
+  --warn: #D1D5DB;
+
+  --panel-tint: rgba(13, 14, 18, 0.72);
+  --card: rgba(255, 255, 255, 0.06);
+  --card-hover: rgba(255, 255, 255, 0.11);
+  --card-solid: #13151A;
+  --line: rgba(255, 255, 255, 0.10);
+  --line-strong: rgba(255, 255, 255, 0.20);
+
+  --nav-active-bg: rgba(255, 255, 255, 0.14);
+  --nav-active-color: #FFFFFF;
+  --nav-active-border: rgba(255, 255, 255, 0.42);
+  --now-playing-bg: radial-gradient(
+    circle at 75% 20%,
+    rgba(var(--ambient-r1, 58), var(--ambient-g1, 58), var(--ambient-b1, 58), 0.40) 0%,
+    rgba(11, 12, 16, 0.92) 55%,
+    rgba(7, 8, 10, 0.98) 100%
+  );
+
+  background: #090A0D;
+}
+
+body[data-theme="monochrome"] .tb-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+}
+
+body[data-theme="monochrome"] .dial svg circle:first-child,
+body[data-theme="monochrome"] .np-dial svg circle:first-child {
+  stroke: rgba(255, 255, 255, 0.18);
+}
+
+body[data-theme="monochrome"] .dial svg circle:nth-child(2),
+body[data-theme="monochrome"] .np-dial svg circle:nth-child(2) {
+  stroke: rgba(255, 255, 255, 0.08);
+}
+
+body[data-theme="monochrome"] .btn-spotify {
+  background: rgba(255, 255, 255, 0.12);
+  color: #F3F4F6;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+body[data-theme="monochrome"] .btn-spotify:hover {
+  background: rgba(255, 255, 255, 0.19);
+  filter: none;
+}
+
+body[data-theme="monochrome"] .badge-spotify {
+  background: rgba(255, 255, 255, 0.14);
+  color: #F3F4F6;
+}
+
+body[data-theme="monochrome"] .spotify-charts-dot {
+  background: #F3F4F6;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
+}
+
+body[data-theme="monochrome"] .spotify-chart-play {
+  background: rgba(243, 244, 246, 0.94);
+  color: #0A0B0D;
+}
+
+body[data-theme="monochrome"] .btn-sidebar-spotify {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #F3F4F6;
+}
+
+body[data-theme="monochrome"] .btn-sidebar-spotify:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+body[data-theme="monochrome"] .toast-icon {
+  background: rgba(255, 255, 255, 0.12);
+  color: #F3F4F6;
+}
+
+body[data-theme="monochrome"] .toast-bar {
+  background: rgba(255, 255, 255, 0.14);
+}
+
 /* ─── Tema Alternatif (Dark Emerald & Midnight Obsidian) ─────────────── */
 body[data-theme="emerald"] {
   --bg: #0C1510;
@@ -239,7 +332,87 @@ button {
   display: flex;
   height: calc(100vh - 38px);
   position: relative;
+  z-index: 1;
   overflow: hidden;
+}
+
+/* ─── Monochrome Glassmorphism Backdrop & Dynamic Album Ambient Mesh ──── */
+.ambient-mesh-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+  background: #090A0D;
+}
+
+body[data-theme="monochrome"] .ambient-mesh-bg {
+  display: block;
+}
+
+.ambient-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(88px);
+  opacity: 0.78;
+  transition: background 1.2s ease, transform 8s ease-in-out;
+}
+
+.ambient-blob-1 {
+  width: 62vw;
+  height: 62vw;
+  left: -14vw;
+  top: -16vh;
+  background: radial-gradient(circle, var(--ambient-c1, rgba(58, 58, 58, 0.55)) 0%, transparent 70%);
+}
+
+.ambient-blob-2 {
+  width: 58vw;
+  height: 58vw;
+  right: -12vw;
+  top: 8vh;
+  background: radial-gradient(circle, var(--ambient-c2, rgba(36, 36, 36, 0.50)) 0%, transparent 70%);
+}
+
+.ambient-blob-3 {
+  width: 64vw;
+  height: 64vw;
+  left: 20vw;
+  bottom: -24vh;
+  background: radial-gradient(circle, var(--ambient-c3, rgba(66, 66, 66, 0.45)) 0%, transparent 72%);
+}
+
+.glass-capsules-layer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.62) 100%);
+}
+
+.glass-capsule {
+  position: absolute;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.015) 0%, rgba(255, 255, 255, 0.055) 100%);
+}
+
+.glass-capsule.gc-1 { left: 4%; top: -8%; width: 13%; height: 60%; }
+.glass-capsule.gc-2 { left: 21%; top: 4%; width: 11%; height: 42%; }
+.glass-capsule.gc-3 { left: 39%; top: -10%; width: 12%; height: 64%; }
+.glass-capsule.gc-4 {
+  left: 55%;
+  top: 18%;
+  width: 11%;
+  height: 52%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 100%);
+}
+.glass-capsule.gc-5 { left: 73%; top: -6%; width: 13%; height: 44%; }
+.glass-capsule.gc-6 {
+  left: 84%;
+  top: 46%;
+  width: 12%;
+  height: 54%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.01) 100%);
 }
 
 body.resizing-sidebar,
@@ -5074,6 +5247,26 @@ body[data-theme="dark"] .theme-option-card.active {
   justify-content: center;
 }
 
+.theme-preview-box.preview-monochrome {
+  background: linear-gradient(135deg, #090a0d 0%, #26282e 100%);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+.theme-preview-box.preview-monochrome .preview-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.theme-preview-box.preview-monochrome .preview-circle {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #f3f4f6;
+  margin-left: 10px;
+}
+
 .theme-preview-box.preview-light {
   background: linear-gradient(135deg, #d8e8f2 0%, #ffffff 100%);
 }
@@ -5643,4 +5836,209 @@ body[data-theme="dark"] .theme-option-card.active {
 
 .credits-dot {
   font-size: 14px;
+}
+
+/* ─── Full-bleed Crop untuk Thumbnail Fallback 4:3 YouTube ────────────── */
+.yt-letterbox-zoom {
+  transform: scale(1.36);
+}
+
+/* ─── Spotify-Style Instant YouTube Search Popover ───────────────────── */
+.search-instant-popover {
+  padding: 8px 0;
+  gap: 4px;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.instant-suggestions-list,
+.instant-songs-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.instant-sugg-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.instant-sugg-row:hover {
+  background: var(--card-hover);
+}
+
+.instant-sugg-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text);
+}
+
+.instant-sugg-icon .material-icons-round {
+  font-size: 16px;
+}
+
+.instant-sugg-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.instant-sugg-fill {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.instant-sugg-fill:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+.instant-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 4px 14px;
+}
+
+.instant-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.instant-song-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.instant-song-row:hover {
+  background: var(--card-hover);
+}
+
+.instant-song-cover {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--card);
+  flex-shrink: 0;
+}
+
+.instant-song-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.instant-song-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.instant-song-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.instant-song-sub {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.instant-song-add {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.instant-song-add:hover {
+  background: var(--card-hover);
+  color: var(--text);
+}
+
+.instant-see-all {
+  width: 100%;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+  transition: background 0.12s ease;
+}
+
+.instant-see-all:hover {
+  background: var(--card-hover);
+}
+
+/* ─── Cancel Download Controls ────────────────────────────────────────── */
+.btn-toast-cancel {
+  padding: 5px 11px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line-strong);
+  background: var(--card);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-toast-cancel:hover {
+  background: var(--card-hover);
+  border-color: var(--accent);
+}
+
+.action-btn.downloading-cancel {
+  background: var(--card-hover);
+  border: 1px solid var(--line-strong);
+  color: var(--accent);
+}
+
+.action-btn.downloading-cancel:hover {
+  border-color: #f87171;
+  color: #f87171;
 }

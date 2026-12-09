@@ -8,6 +8,21 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- ─── Monochrome Glassmorphism & Dynamic Album Mesh Backdrop ───────── -->
+  <div id="ambient-mesh-bg" class="ambient-mesh-bg" aria-hidden="true">
+    <div class="ambient-blob ambient-blob-1"></div>
+    <div class="ambient-blob ambient-blob-2"></div>
+    <div class="ambient-blob ambient-blob-3"></div>
+    <div class="glass-capsules-layer">
+      <span class="glass-capsule gc-1"></span>
+      <span class="glass-capsule gc-2"></span>
+      <span class="glass-capsule gc-3"></span>
+      <span class="glass-capsule gc-4"></span>
+      <span class="glass-capsule gc-5"></span>
+      <span class="glass-capsule gc-6"></span>
+    </div>
+  </div>
+
   <!-- ─── Custom Frameless Titlebar ────────────────────────────────────── -->
   <header id="titlebar">
     <div class="titlebar-drag">
@@ -126,7 +141,7 @@
               <circle cx="220" cy="220" r="190" fill="none" stroke="rgba(23,53,80,.08)" stroke-width="6"/>
               <circle id="dial-arc" cx="220" cy="220" r="190" fill="none" stroke="var(--accent)" stroke-width="6"
                       stroke-linecap="round" stroke-dasharray="0 1194" transform="rotate(-90 220 220)"/>
-              <circle id="dial-knob" cx="220" cy="30" r="11" fill="#168CDE" stroke="#FFFFFF" stroke-width="3"/>
+              <circle id="dial-knob" cx="220" cy="30" r="11" fill="var(--accent)" stroke="#FFFFFF" stroke-width="3"/>
             </svg>
             <div id="dial-disc" class="disc dial-disc" role="button" tabindex="0" title="Klik atau seret gambar untuk ganti foto cover album">
               <div class="disc-center-label">
@@ -317,6 +332,17 @@
                   <button type="button" class="recent-tag" data-query="Lofi Beats">Lofi Beats</button>
                 </div>
               </div>
+            </div>
+            <!-- Spotify-style Instant YouTube Autocomplete & Live Song Results -->
+            <div id="online-instant-popover" class="search-recent-popover search-instant-popover hidden">
+              <div id="instant-suggestions-list" class="instant-suggestions-list"></div>
+              <div id="instant-divider" class="instant-divider hidden"></div>
+              <div id="instant-songs-loading" class="instant-loading hidden">
+                <div class="spinner-sm"></div>
+                <span>Mencari lagu YouTube...</span>
+              </div>
+              <div id="instant-songs-list" class="instant-songs-list"></div>
+              <button type="button" id="instant-see-all" class="instant-see-all hidden">Lihat semua hasil</button>
             </div>
           </div>
         </div>
@@ -677,15 +703,28 @@
               </div>
 
               <div class="theme-options-grid">
+                <!-- Theme Option 0: Monochrome Glassmorphism (Default) -->
+                <div class="theme-option-card active" data-theme="monochrome" role="button" tabindex="0">
+                  <div class="theme-preview-box preview-monochrome">
+                    <div class="preview-bar"></div>
+                    <div class="preview-circle"></div>
+                  </div>
+                  <div class="theme-option-info">
+                    <span class="theme-name">Monochrome Glass</span>
+                    <span class="theme-tag">Default Kord</span>
+                  </div>
+                  <span class="material-icons-round theme-check-icon">check_circle</span>
+                </div>
+
                 <!-- Theme Option 1: Light Sky Blue -->
-                <div class="theme-option-card active" data-theme="light" role="button" tabindex="0">
+                <div class="theme-option-card" data-theme="light" role="button" tabindex="0">
                   <div class="theme-preview-box preview-light">
                     <div class="preview-bar"></div>
                     <div class="preview-circle"></div>
                   </div>
                   <div class="theme-option-info">
                     <span class="theme-name">Light Sky Blue</span>
-                    <span class="theme-tag">Default Desktop</span>
+                    <span class="theme-tag">Cerah &amp; Bersih</span>
                   </div>
                   <span class="material-icons-round theme-check-icon">check_circle</span>
                 </div>
@@ -839,9 +878,9 @@
                   <span class="settings-item-sub" data-i18n="settings_quality_sub">Pilih kompromi antara kualitas audio terbaik dan efisiensi kuota data</span>
                 </div>
                 <select id="setting-audio-quality" class="settings-select">
-                  <option value="high" data-i18n="quality_high">Tinggi (256 - 320 kbps)</option>
-                  <option value="standard" selected data-i18n="quality_std">Standar (160 kbps)</option>
-                  <option value="saver" data-i18n="quality_low">Hemat Kuota (96 kbps)</option>
+                  <option value="high" selected data-i18n="quality_high">Tinggi (Opus ~160 kbps)</option>
+                  <option value="standard" data-i18n="quality_std">Standar (AAC 128 kbps)</option>
+                  <option value="saver" data-i18n="quality_low">Hemat Kuota (~64 - 96 kbps)</option>
                 </select>
               </div>
             </div>
@@ -966,7 +1005,7 @@
                 <div class="about-meta">
                   <h3 class="about-app-name">Kord Desktop</h3>
                   <div class="about-version-badges">
-                    <span class="badge-pill-accent">Versi 1.3.0</span>
+                    <span class="badge-pill-accent">Versi 1.4.0</span>
                     <span class="badge-pill-neutral">Electron + Node.js</span>
                     <span class="badge-pill-status" data-i18n="about_status">Status: Stabil</span>
                   </div>
@@ -1082,7 +1121,7 @@
             <circle cx="190" cy="190" r="162" fill="none" stroke="rgba(23,53,80,.08)" stroke-width="5"/>
             <circle id="np-dial-arc" cx="190" cy="190" r="162" fill="none" stroke="var(--accent)" stroke-width="5"
                     stroke-linecap="round" stroke-dasharray="0 1018" transform="rotate(-90 190 190)"/>
-            <circle id="np-dial-knob" cx="190" cy="28" r="9" fill="#168CDE" stroke="#FFFFFF" stroke-width="3"/>
+            <circle id="np-dial-knob" cx="190" cy="28" r="9" fill="var(--accent)" stroke="#FFFFFF" stroke-width="3"/>
           </svg>
           <div id="np-disc" class="disc np-disc" role="button" tabindex="0" title="Klik atau seret gambar untuk ganti foto cover album">
             <div class="disc-center-label">
@@ -1510,6 +1549,7 @@
         <div class="toast-bar-fill" id="toast-bar-fill"></div>
       </div>
     </div>
+    <button id="btn-toast-cancel-dl" class="btn-toast-cancel hidden" type="button" title="Batalkan Unduhan">Batal</button>
   </div>
 
   <!-- ─── Context Menu (Klik Kanan) ────────────────────────────────────── -->

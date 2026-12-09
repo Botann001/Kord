@@ -5,45 +5,51 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
@@ -60,29 +66,36 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
@@ -90,13 +103,22 @@ import coil.compose.AsyncImage
 import com.example.musikku.data.local.entity.SongEntity
 import com.example.musikku.playback.PlaybackState
 import com.example.musikku.ui.common.AlbumArtPlaceholder
-import com.example.musikku.ui.theme.ElectricLime
-import com.example.musikku.ui.theme.ElectricLimeContainer
 import com.example.musikku.ui.theme.FavoriteRed
-import com.example.musikku.ui.theme.JetBlack
-import com.example.musikku.ui.theme.JetCard
-import com.example.musikku.ui.theme.OnElectricLime
 import com.example.musikku.ui.theme.TextMuted
+
+object NowPlayingUiHelper {
+    fun calculateSeekFraction(touchX: Float, widthPx: Float): Float {
+        if (widthPx <= 0f) return 0f
+        return (touchX / widthPx).coerceIn(0f, 1f)
+    }
+
+    fun formatSleepTimerPillLabel(remainingSeconds: Long): String {
+        if (remainingSeconds <= 0L) return "Timer"
+        val mins = remainingSeconds / 60L
+        val secs = remainingSeconds % 60L
+        return if (mins >= 10L) "${mins}m" else "%d:%02d".format(mins, secs)
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -124,7 +146,10 @@ fun NowPlayingSheet(
     onDownload: () -> Unit = {},
     onCancelDownload: () -> Unit = {},
     lyricsState: com.example.musikku.data.remote.lyrics.LyricsUiState = com.example.musikku.data.remote.lyrics.LyricsUiState.Idle,
-    onRetryLyrics: () -> Unit = {}
+    onRetryLyrics: () -> Unit = {},
+    isFullScreenCover: Boolean = true,
+    onToggleFullScreenCover: (Boolean) -> Unit = {},
+    onShuffleQueue: () -> Unit = onToggleShuffle
 ) {
     val song = playbackState.currentSong ?: return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -132,7 +157,12 @@ fun NowPlayingSheet(
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showCoverOptionsDialog by remember { mutableStateOf(false) }
     var showLyricsDialog by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
     var isImageError by remember(song.albumArtUri) { mutableStateOf(false) }
+
+    val hasCustomCover = song.albumArtUri.startsWith("file://")
+    val isBlankOrError = song.albumArtUri.isBlank() || isImageError
+    val showFullBackdrop = isFullScreenCover && !isBlankOrError
 
     BackHandler(enabled = showLyricsDialog) {
         showLyricsDialog = false
@@ -160,178 +190,345 @@ fun NowPlayingSheet(
 
     val meshPalette = rememberArtworkMeshPalette(song.albumArtUri)
     val ambientCoverColor = remember(meshPalette) {
-        meshPalette.colors.firstOrNull()?.tuned() ?: ElectricLime
+        meshPalette.colors.firstOrNull()?.tuned() ?: Color(0xFF8E8E93)
     }
+
+    val backdropScale by animateFloatAsState(
+        targetValue = if (playbackState.isPlaying) 1.04f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 120f),
+        label = "backdropScale"
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetMaxWidth = Dp.Unspecified,
+        shape = RectangleShape,
         containerColor = Color.Transparent,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        scrimColor = Color.Black.copy(alpha = 0.65f),
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = null
     ) {
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.96f)
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            modifier = Modifier.fillMaxSize()
         ) {
-            // Layer 1: Ambient Mesh Gradient Background ala Convx / Apple Music
+            // Layer 1: Ambient Mesh Gradient Background full edge-to-edge (dasar & fallback)
             MeshGradientBackground(
                 palette = meshPalette,
                 trackKey = song.id
             )
 
-            // Layer 2: Konten Pemutar atau Lirik Berjalan
-            if (!showLyricsDialog) {
-                Column(
+            // Layer 1b: Full-Screen Album Art Backdrop ketika mode Full Cover aktif
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showFullBackdrop,
+                enter = fadeIn(tween(320)),
+                exit = fadeOut(tween(260)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                AsyncImage(
+                    model = song.albumArtUri,
+                    contentDescription = "Cover Album ${song.album}",
+                    contentScale = ContentScale.Crop,
+                    onError = { isImageError = true },
+                    onSuccess = { isImageError = false },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = backdropScale
+                            scaleY = backdropScale
+                        }
+                )
+            }
+
+            // Layer 2: Scrim adaptif agar teks, seekbar & kontrol tetap kontras di atas artwork terang
+            val scrimBrush = if (showFullBackdrop) {
+                Brush.verticalGradient(
+                    0.00f to Color.Black.copy(alpha = 0.42f),
+                    0.24f to Color.Black.copy(alpha = 0.06f),
+                    0.48f to Color.Black.copy(alpha = 0.14f),
+                    0.68f to Color.Black.copy(alpha = 0.62f),
+                    0.86f to Color.Black.copy(alpha = 0.84f),
+                    1.00f to Color.Black.copy(alpha = 0.92f)
+                )
+            } else {
+                Brush.verticalGradient(
+                    0.0f to Color.Black.copy(alpha = 0.14f),
+                    0.42f to Color.Black.copy(alpha = 0.08f),
+                    0.72f to Color.Black.copy(alpha = 0.42f),
+                    1.0f to Color.Black.copy(alpha = 0.68f)
+                )
+            }
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp)
-                    .padding(top = 10.dp, bottom = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                // ─── 1. Header: Chevron Down, "MEMUTAR DARI", Queue ─────────────────────
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // Tombol Tutup (Lingkaran Glass Sesuai Image 5)
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        IconButton(onClick = onDismiss, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowDown,
-                                contentDescription = "Tutup Layar Pemutar",
-                                tint = Color.White,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
+                    .background(scrimBrush)
+            )
 
-                    // Judul Tengah: MEMUTAR DARI
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "MEMUTAR DARI",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = TextMuted,
-                            letterSpacing = 1.5.sp
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val sourceText = if (song.source == "YOUTUBE") "Jelajah · YouTube Music"
-                                         else if (song.source == "JAMENDO") "Jelajah · Jamendo"
-                                         else if (song.source == "DOWNLOADED") "Library · Terunduh"
-                                         else "Library · Semua Lagu"
-                        Text(
-                            text = sourceText,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-
-                    // Tombol Antrean (Lingkaran Glass Sesuai Image 5)
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                        modifier = Modifier.size(44.dp)
-                    ) {
-                        IconButton(onClick = { showQueue = true }, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                                contentDescription = "Buka Antrean",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
+            // Layer 3: Konten Pemutar Full-Bleed Glass Minimalis atau Lirik Berjalan
+            if (!showLyricsDialog) {
+                val coverScale by animateFloatAsState(
+                    targetValue = if (playbackState.isPlaying) 1.0f else 0.90f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f),
+                    label = "nowPlayingCoverScale"
+                )
+                val coverElevation by animateDpAsState(
+                    targetValue = if (playbackState.isPlaying) 28.dp else 10.dp,
+                    label = "nowPlayingCoverElevation"
+                )
+                val favScale by animateFloatAsState(
+                    targetValue = if (isFavorite) 1.10f else 1.0f,
+                    animationSpec = spring(dampingRatio = 0.6f, stiffness = 400f),
+                    label = "nowPlayingFavScale"
+                )
+                val headerGlassColor = if (showFullBackdrop) {
+                    Color.Black.copy(alpha = 0.28f)
+                } else {
+                    Color.White.copy(alpha = 0.10f)
+                }
+                val headerGlassBorder = if (showFullBackdrop) {
+                    Color.White.copy(alpha = 0.18f)
+                } else {
+                    Color.White.copy(alpha = 0.14f)
                 }
 
-                // ─── 2. Cover Album Besar Sesuai Image 5 ─────────────────────────
-                val hasCustomCover = song.albumArtUri.startsWith("file://")
-                val isBlankOrError = song.albumArtUri.isBlank() || isImageError
-
-                Box(
-                    contentAlignment = Alignment.Center,
+                Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .padding(vertical = 12.dp)
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp)
+                        .padding(top = 8.dp, bottom = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Ambient Glow di belakang cover (warna dinamis dari artwork)
+                    // Top grabber pill
                     Box(
                         modifier = Modifier
-                            .size(250.dp)
-                            .background(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        ambientCoverColor.copy(alpha = 0.50f),
-                                        Color.Transparent
-                                    )
-                                ),
-                                shape = RoundedCornerShape(32.dp)
-                            )
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.30f))
                     )
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Kartu Cover Utama Squircle
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(270.dp)
-                            .clip(RoundedCornerShape(32.dp))
-                            .background(
-                                brush = Brush.verticalGradient(
-                                    listOf(Color(0xFF23252C), Color(0xFF121318))
-                                )
-                            )
-                            .clickable {
-                                if (hasCustomCover) showCoverOptionsDialog = true
-                                else pickImageLauncher.launch("image/*")
-                            }
+                    // ─── 1. Header: Close, Switch Cover Mode, Queue & More ─────────
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        if (!isBlankOrError) {
-                            AsyncImage(
-                                model = song.albumArtUri,
-                                contentDescription = "Cover Album ${song.album}",
-                                contentScale = ContentScale.Crop,
-                                onError = { isImageError = true },
-                                onSuccess = { isImageError = false },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            AlbumArtPlaceholder(
-                                seed = song.title,
-                                modifier = Modifier.fillMaxSize(),
-                                iconSize = 88.dp,
-                                showConcentricRings = true
-                            )
+                        Surface(
+                            shape = CircleShape,
+                            color = headerGlassColor,
+                            border = BorderStroke(1.dp, headerGlassBorder),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            IconButton(onClick = onDismiss, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Tutup Layar Pemutar",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+
+                        NowPlayingCoverModeToggle(
+                            isFullScreen = isFullScreenCover,
+                            onSelectFullScreen = onToggleFullScreenCover
+                        )
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                shape = CircleShape,
+                                color = headerGlassColor,
+                                border = BorderStroke(1.dp, headerGlassBorder),
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                IconButton(onClick = { showQueue = true }, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                        contentDescription = "Buka Antrean",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
+                            Box {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = headerGlassColor,
+                                    border = BorderStroke(1.dp, headerGlassBorder),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.fillMaxSize()) {
+                                        Icon(
+                                            imageVector = Icons.Default.MoreVert,
+                                            contentDescription = "Opsi Lainnya",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+
+                                DropdownMenu(
+                                    expanded = showMoreMenu,
+                                    onDismissRequest = { showMoreMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Ganti sampul album") },
+                                        leadingIcon = { Icon(Icons.Default.PhotoLibrary, contentDescription = null) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            pickImageLauncher.launch("image/*")
+                                        }
+                                    )
+                                    if (hasCustomCover) {
+                                        DropdownMenuItem(
+                                            text = { Text("Hapus sampul kustom") },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Default.DeleteOutline,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            },
+                                            onClick = {
+                                                showMoreMenu = false
+                                                onRemoveAlbumCover(song.id)
+                                            }
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(if (isFullScreenCover) "Tampilan Cover Kotak" else "Tampilan Cover Penuh")
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = if (isFullScreenCover) Icons.Default.CropSquare else Icons.Default.Fullscreen,
+                                                contentDescription = null
+                                            )
+                                        },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            onToggleFullScreenCover(!isFullScreenCover)
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
-                }
 
-                // ─── 3. Kartu Kaca Frosted Bawah (Container Card Sesuai Image 5) ────────
-                Surface(
-                    shape = RoundedCornerShape(32.dp),
-                    color = Color(0xD90D0E12),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 20.dp)
-                    ) {
-                        // Judul Lagu, Artis & Tombol Favorit Glass Sesuai Image 5
+                    // ─── 2. Area Tengah: Ruang Bebas untuk Full Cover atau Square Hero Cover ───
+                    if (isFullScreenCover) {
+                        if (!isBlankOrError) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        } else {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                                    .padding(vertical = 12.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.76f)
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                                        .clickable {
+                                            if (hasCustomCover) showCoverOptionsDialog = true
+                                            else pickImageLauncher.launch("image/*")
+                                        }
+                                ) {
+                                    AlbumArtPlaceholder(
+                                        seed = song.title,
+                                        modifier = Modifier.fillMaxSize(),
+                                        iconSize = 84.dp,
+                                        showConcentricRings = true
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(vertical = 12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.78f)
+                                    .aspectRatio(1f)
+                                    .background(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                ambientCoverColor.copy(alpha = if (playbackState.isPlaying) 0.40f else 0.18f),
+                                                Color.Transparent
+                                            )
+                                        ),
+                                        shape = RoundedCornerShape(28.dp)
+                                    )
+                            )
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.86f)
+                                    .aspectRatio(1f)
+                                    .graphicsLayer {
+                                        scaleX = coverScale
+                                        scaleY = coverScale
+                                    }
+                                    .shadow(
+                                        elevation = coverElevation,
+                                        shape = RoundedCornerShape(24.dp),
+                                        ambientColor = ambientCoverColor,
+                                        spotColor = Color.Black.copy(alpha = 0.65f)
+                                    )
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(
+                                        brush = Brush.verticalGradient(
+                                            listOf(Color(0xFF23252C), Color(0xFF121318))
+                                        )
+                                    )
+                                    .border(
+                                        width = 1.dp,
+                                        color = Color.White.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(24.dp)
+                                    )
+                                    .clickable {
+                                        if (hasCustomCover) showCoverOptionsDialog = true
+                                        else pickImageLauncher.launch("image/*")
+                                    }
+                            ) {
+                                if (!isBlankOrError) {
+                                    AsyncImage(
+                                        model = song.albumArtUri,
+                                        contentDescription = "Cover Album ${song.album}",
+                                        contentScale = ContentScale.Crop,
+                                        onError = { isImageError = true },
+                                        onSuccess = { isImageError = false },
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    AlbumArtPlaceholder(
+                                        seed = song.title,
+                                        modifier = Modifier.fillMaxSize(),
+                                        iconSize = 88.dp,
+                                        showConcentricRings = true
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // ─── 3. Judul, Glass Pills, Seekbar Tipis & Kontrol (Urutan Referensi) ──
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -340,23 +537,24 @@ fun NowPlayingSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = song.title,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = Color.White,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    modifier = Modifier.basicMarquee()
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
+                                Spacer(modifier = Modifier.height(3.dp))
                                 val sourceBadge = when (song.source) {
                                     "YOUTUBE" -> "YouTube Music"
                                     "DOWNLOADED" -> "Terunduh"
                                     "JAMENDO" -> "Jamendo"
-                                    else -> "Terunduh"
+                                    else -> "Lokal"
                                 }
                                 Text(
                                     text = "${song.artist} · $sourceBadge",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextMuted,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White.copy(alpha = 0.78f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -364,19 +562,27 @@ fun NowPlayingSheet(
 
                             Spacer(modifier = Modifier.width(12.dp))
 
-                            // Tombol Hati Lingkaran Glass Sesuai Image 5
                             Surface(
                                 shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.10f),
+                                color = if (showFullBackdrop) {
+                                    Color.Black.copy(alpha = if (isFavorite) 0.38f else 0.26f)
+                                } else {
+                                    Color.White.copy(alpha = if (isFavorite) 0.16f else 0.10f)
+                                },
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                                modifier = Modifier.size(46.dp)
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .graphicsLayer {
+                                        scaleX = favScale
+                                        scaleY = favScale
+                                    }
                             ) {
                                 IconButton(onClick = onToggleFavorite, modifier = Modifier.fillMaxSize()) {
                                     Icon(
                                         imageVector = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                         contentDescription = if (isFavorite) "Hapus dari Favorit" else "Tambah ke Favorit",
                                         tint = if (isFavorite) FavoriteRed else Color.White,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(21.dp)
                                     )
                                 }
                             }
@@ -384,135 +590,31 @@ fun NowPlayingSheet(
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Seekbar / Slider Mint Green Sesuai Image 5
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Slider(
-                                value = sliderValue,
-                                onValueChange = { fraction ->
-                                    isDraggingSlider = true
-                                    draggedPosition = fraction * duration
-                                },
-                                onValueChangeFinished = {
-                                    onSeekTo(draggedPosition.toLong())
-                                    isDraggingSlider = false
-                                },
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Color.White,
-                                    activeTrackColor = Color(0xFFF3F4F6),
-                                    inactiveTrackColor = Color.White.copy(alpha = 0.20f)
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = formatDuration(currentPosition),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.7f)
-                                )
-                                Text(
-                                    text = formatDuration(duration),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.7f)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Kontrol Pemutar Musik (Shuffle, Prev, Giant Mint Play, Next, Repeat)
+                        // Baris Tiga Tombol Pill Kaca Frosted (Timer, Lirik, Offline/Unduh)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IconButton(onClick = onToggleShuffle, modifier = Modifier.size(42.dp)) {
-                                Icon(
-                                    imageVector = Icons.Default.Shuffle,
-                                    contentDescription = "Acak Lagu",
-                                    tint = if (playbackState.isShuffleEnabled) Color(0xFFF3F4F6) else Color.White.copy(alpha = 0.8f),
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-
-                            IconButton(onClick = onPrevious, modifier = Modifier.size(44.dp)) {
-                                Icon(
-                                    imageVector = Icons.Default.SkipPrevious,
-                                    contentDescription = "Lagu Sebelumnya",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(34.dp)
-                                )
-                            }
-
-                            // Tombol Play/Pause Besar Warna Mint Green Bercahaya (Sesuai Image 5)
-                            Surface(
-                                shape = CircleShape,
-                                color = Color(0xFFF3F4F6),
-                                shadowElevation = 14.dp,
-                                modifier = Modifier.size(72.dp)
-                            ) {
-                                IconButton(onClick = onPlayPause, modifier = Modifier.fillMaxSize()) {
-                                    Icon(
-                                        imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = if (playbackState.isPlaying) "Jeda" else "Putar",
-                                        tint = Color.Black,
-                                        modifier = Modifier.size(38.dp)
-                                    )
-                                }
-                            }
-
-                            IconButton(onClick = onNext, modifier = Modifier.size(44.dp)) {
-                                Icon(
-                                    imageVector = Icons.Default.SkipNext,
-                                    contentDescription = "Lagu Berikutnya",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(34.dp)
-                                )
-                            }
-
-                            IconButton(onClick = onToggleRepeat, modifier = Modifier.size(42.dp)) {
-                                val repeatIcon = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
-                                val repeatTint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) Color(0xFFF3F4F6) else Color.White.copy(alpha = 0.8f)
-                                Icon(
-                                    imageVector = repeatIcon,
-                                    contentDescription = "Ulangi Lagu",
-                                    tint = repeatTint,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Baris Tiga Tombol Pill (Timer Tidur, Lirik, Offline) Sesuai Image 5
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Pill 1: Timer tidur
                             NowPlayingActionPill(
                                 icon = Icons.Default.Bedtime,
-                                label = "Timer tidur",
+                                label = NowPlayingUiHelper.formatSleepTimerPillLabel(playbackState.sleepTimerRemainingSeconds),
                                 isActive = playbackState.sleepTimerRemainingSeconds > 0,
+                                isFullBackdrop = showFullBackdrop,
                                 onClick = { showSleepTimerDialog = true },
                                 modifier = Modifier.weight(1f)
                             )
 
-                            // Pill 2: Lirik
                             val hasLyrics = (lyricsState as? com.example.musikku.data.remote.lyrics.LyricsUiState.Success) != null
                             NowPlayingActionPill(
                                 icon = Icons.Default.GraphicEq,
                                 label = "Lirik",
                                 isActive = hasLyrics,
+                                isFullBackdrop = showFullBackdrop,
                                 onClick = { showLyricsDialog = true },
                                 modifier = Modifier.weight(1f)
                             )
 
-                            // Pill 3: Offline / Download / Batal Unduh
                             val isDownloadedOrLocal = song.source == "DOWNLOADED" || song.source == "LOCAL"
                             NowPlayingActionPill(
                                 icon = when {
@@ -523,9 +625,10 @@ fun NowPlayingSheet(
                                 label = when {
                                     isDownloadedOrLocal -> "Offline"
                                     isDownloading -> if (downloadProgress > 0) "Batal $downloadProgress%" else "Batal"
-                                    else -> "Download"
+                                    else -> "Unduh"
                                 },
                                 isActive = isDownloadedOrLocal || isDownloading,
+                                isFullBackdrop = showFullBackdrop,
                                 onClick = {
                                     when {
                                         isDownloading -> onCancelDownload()
@@ -535,25 +638,170 @@ fun NowPlayingSheet(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // Custom Minimalist Seekbar
+                        MinimalGlassSeekbar(
+                            value = sliderValue,
+                            onValueChange = { fraction ->
+                                isDraggingSlider = true
+                                draggedPosition = fraction * duration
+                            },
+                            onValueChangeFinished = { fraction ->
+                                onSeekTo((fraction * duration).toLong())
+                                isDraggingSlider = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = formatDuration(currentPosition),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White.copy(alpha = 0.72f)
+                            )
+                            Text(
+                                text = formatDuration(duration),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White.copy(alpha = 0.72f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // Kontrol Pemutar Musik (Shuffle + dot, Prev, Hero Play, Next, Repeat + dot)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.width(44.dp)
+                            ) {
+                                IconButton(onClick = onToggleShuffle, modifier = Modifier.size(40.dp)) {
+                                    Icon(
+                                        imageVector = Icons.Default.Shuffle,
+                                        contentDescription = "Acak Lagu",
+                                        tint = if (playbackState.isShuffleEnabled) Color.White else Color.White.copy(alpha = 0.48f),
+                                        modifier = Modifier.size(23.dp)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(if (playbackState.isShuffleEnabled) Color.White else Color.Transparent)
+                                )
+                            }
+
+                            IconButton(onClick = onPrevious, modifier = Modifier.size(48.dp)) {
+                                Icon(
+                                    imageVector = Icons.Default.SkipPrevious,
+                                    contentDescription = "Lagu Sebelumnya",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                            }
+
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFF7F7F8),
+                                shadowElevation = 16.dp,
+                                modifier = Modifier.size(70.dp)
+                            ) {
+                                IconButton(onClick = onPlayPause, modifier = Modifier.fillMaxSize()) {
+                                    Icon(
+                                        imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = if (playbackState.isPlaying) "Jeda" else "Putar",
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                }
+                            }
+
+                            IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+                                Icon(
+                                    imageVector = Icons.Default.SkipNext,
+                                    contentDescription = "Lagu Berikutnya",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                            }
+
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.width(44.dp)
+                            ) {
+                                val repeatActive = playbackState.repeatMode != Player.REPEAT_MODE_OFF
+                                val repeatIcon = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) Icons.Default.RepeatOne else Icons.Default.Repeat
+                                IconButton(onClick = onToggleRepeat, modifier = Modifier.size(40.dp)) {
+                                    Icon(
+                                        imageVector = repeatIcon,
+                                        contentDescription = "Ulangi Lagu",
+                                        tint = if (repeatActive) Color.White else Color.White.copy(alpha = 0.48f),
+                                        modifier = Modifier.size(23.dp)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(if (repeatActive) Color.White else Color.Transparent)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Bottom Quick Queue Anchor
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showQueue = true }
+                                .padding(vertical = 4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .height(3.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.35f))
+                            )
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Text(
+                                text = "Antrean (${playbackState.queue.size})",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                        }
                     }
                 }
+            } else {
+                SyncedLyricsSheet(
+                    song = song,
+                    lyricsState = lyricsState,
+                    currentPosition = currentPosition,
+                    isPlaying = playbackState.isPlaying,
+                    onPlayPause = onPlayPause,
+                    onNext = onNext,
+                    onPrevious = onPrevious,
+                    onSeekTo = onSeekTo,
+                    onRetry = onRetryLyrics,
+                    onDismiss = { showLyricsDialog = false }
+                )
+            }
         }
-    } else {
-        SyncedLyricsSheet(
-            song = song,
-            lyricsState = lyricsState,
-            currentPosition = currentPosition,
-            isPlaying = playbackState.isPlaying,
-            onPlayPause = onPlayPause,
-            onNext = onNext,
-            onPrevious = onPrevious,
-            onSeekTo = onSeekTo,
-            onRetry = onRetryLyrics,
-            onDismiss = { showLyricsDialog = false }
-        )
     }
-}
-}
 
     // ─── Bottom Sheet Antrean Lagu (QueueSheet) ──────────────────────────────
     if (showQueue) {
@@ -566,7 +814,7 @@ fun NowPlayingSheet(
             onPlayQueueItem = onPlayQueueItem,
             onRemoveQueueItem = onRemoveQueueItem,
             onMoveQueueItem = onMoveQueueItem,
-            onShuffleQueue = onToggleShuffle,
+            onShuffleQueue = onShuffleQueue,
             onClearQueue = {
                 for (i in (playbackState.queue.size - 1) downTo (playbackState.currentIndex + 1)) {
                     onRemoveQueueItem(i)
@@ -627,32 +875,206 @@ fun NowPlayingSheet(
 }
 
 @Composable
+private fun MinimalGlassSeekbar(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val clampedValue = value.coerceIn(0f, 1f)
+    var isInteracting by remember { mutableStateOf(false) }
+    var latestFraction by remember { mutableFloatStateOf(clampedValue) }
+
+    LaunchedEffect(clampedValue, isInteracting) {
+        if (!isInteracting) {
+            latestFraction = clampedValue
+        }
+    }
+
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
+
+    val trackHeight by animateDpAsState(
+        targetValue = if (isInteracting) 6.dp else 4.dp,
+        label = "seekbarTrackHeight"
+    )
+    val thumbRadius by animateDpAsState(
+        targetValue = if (isInteracting) 7.5.dp else 5.5.dp,
+        label = "seekbarThumbRadius"
+    )
+
+    val displayFraction = if (isInteracting) latestFraction else clampedValue
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val f = NowPlayingUiHelper.calculateSeekFraction(offset.x, size.width.toFloat())
+                    latestFraction = f
+                    latestOnValueChange(f)
+                    latestOnValueChangeFinished(f)
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        isInteracting = true
+                        val f = NowPlayingUiHelper.calculateSeekFraction(offset.x, size.width.toFloat())
+                        latestFraction = f
+                        latestOnValueChange(f)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        val f = NowPlayingUiHelper.calculateSeekFraction(change.position.x, size.width.toFloat())
+                        latestFraction = f
+                        latestOnValueChange(f)
+                    },
+                    onDragEnd = {
+                        isInteracting = false
+                        latestOnValueChangeFinished(latestFraction)
+                    },
+                    onDragCancel = {
+                        isInteracting = false
+                        latestOnValueChangeFinished(latestFraction)
+                    }
+                )
+            }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val centerY = size.height / 2f
+            val trackHeightPx = trackHeight.toPx()
+            val thumbRadiusPx = thumbRadius.toPx()
+            val trackStart = thumbRadiusPx
+            val trackWidth = (size.width - thumbRadiusPx * 2f).coerceAtLeast(1f)
+            val corner = CornerRadius(trackHeightPx / 2f, trackHeightPx / 2f)
+            val trackTop = centerY - trackHeightPx / 2f
+
+            // Inactive frosted track
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.22f),
+                topLeft = Offset(trackStart, trackTop),
+                size = Size(trackWidth, trackHeightPx),
+                cornerRadius = corner
+            )
+
+            val thumbCenterX = trackStart + trackWidth * displayFraction
+            val activeWidth = (thumbCenterX - trackStart).coerceAtLeast(0f)
+
+            // Active luminous track
+            if (activeWidth > 0f) {
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color.White.copy(alpha = 0.86f), Color.White)
+                    ),
+                    topLeft = Offset(trackStart, trackTop),
+                    size = Size(activeWidth, trackHeightPx),
+                    cornerRadius = corner
+                )
+            }
+
+            if (isInteracting) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.20f),
+                    radius = thumbRadiusPx * 1.9f,
+                    center = Offset(thumbCenterX, centerY)
+                )
+            }
+
+            drawCircle(
+                color = Color.White,
+                radius = thumbRadiusPx,
+                center = Offset(thumbCenterX, centerY)
+            )
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingCoverModeToggle(
+    isFullScreen: Boolean,
+    onSelectFullScreen: (Boolean) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color.Black.copy(alpha = 0.30f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f))
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(3.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (isFullScreen) Color.White.copy(alpha = 0.24f) else Color.Transparent)
+                    .clickable { if (!isFullScreen) onSelectFullScreen(true) }
+                    .padding(horizontal = 13.dp, vertical = 6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Fullscreen,
+                    contentDescription = "Mode Cover Penuh",
+                    tint = if (isFullScreen) Color.White else Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (!isFullScreen) Color.White.copy(alpha = 0.24f) else Color.Transparent)
+                    .clickable { if (isFullScreen) onSelectFullScreen(false) }
+                    .padding(horizontal = 13.dp, vertical = 6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CropSquare,
+                    contentDescription = "Mode Cover Kotak",
+                    tint = if (!isFullScreen) Color.White else Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun NowPlayingActionPill(
     icon: ImageVector,
     label: String,
     isActive: Boolean = false,
+    isFullBackdrop: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val pillContainerColor = if (isFullBackdrop) {
+        Color.Black.copy(alpha = if (isActive) 0.42f else 0.28f)
+    } else {
+        Color.White.copy(alpha = if (isActive) 0.20f else 0.09f)
+    }
+    val pillBorderColor = if (isFullBackdrop) {
+        Color.White.copy(alpha = if (isActive) 0.40f else 0.18f)
+    } else {
+        Color.White.copy(alpha = if (isActive) 0.42f else 0.14f)
+    }
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = if (isActive) Color(0x26FFFFFF) else Color.White.copy(alpha = 0.08f),
-        border = BorderStroke(
-            1.dp,
-            if (isActive) Color(0xFFF3F4F6).copy(alpha = 0.6f) else Color.White.copy(alpha = 0.14f)
-        ),
+        color = pillContainerColor,
+        border = BorderStroke(1.dp, pillBorderColor),
         modifier = modifier
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 11.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (isActive) Color(0xFFF3F4F6) else Color.White,
+                tint = Color.White,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -660,7 +1082,7 @@ private fun NowPlayingActionPill(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isActive) Color(0xFFF3F4F6) else Color.White,
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -677,6 +1099,8 @@ fun SleepTimerDialog(
 ) {
     val options = listOf(15, 30, 45, 60)
 
+    val monoSilver = Color(0xFFF3F4F6)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -684,7 +1108,7 @@ fun SleepTimerDialog(
                 Icon(
                     imageVector = Icons.Default.Bedtime,
                     contentDescription = null,
-                    tint = ElectricLime,
+                    tint = monoSilver,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.size(8.dp))
@@ -700,7 +1124,7 @@ fun SleepTimerDialog(
                         text = "Timer aktif: %02d:%02d tersisa".format(min, sec),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = ElectricLime
+                        color = monoSilver
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                 } else {
@@ -745,7 +1169,7 @@ fun SleepTimerDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Tutup", color = ElectricLime)
+                Text("Tutup", color = monoSilver)
             }
         }
     )

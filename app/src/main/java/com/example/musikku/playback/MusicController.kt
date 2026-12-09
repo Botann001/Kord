@@ -45,6 +45,69 @@ data class PlaybackState(
     val sleepTimerRemainingSeconds: Long = 0L
 )
 
+object QueueShuffleHelper {
+    /**
+     * Pindahkan lagu aktif ke indeks 0 dan acak semua lagu lainnya di belakangnya
+     * sehingga seluruh lagu lain di playlist tampil di bagian BERIKUTNYA.
+     */
+    fun shuffleKeepingCurrentFirst(
+        queue: List<SongEntity>,
+        currentIndex: Int,
+        random: kotlin.random.Random = kotlin.random.Random.Default
+    ): Pair<List<SongEntity>, Int> {
+        if (queue.size <= 1) return Pair(queue, currentIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0)))
+        val safeIdx = currentIndex.coerceIn(0, queue.lastIndex)
+        val current = queue[safeIdx]
+        val others = queue.filterIndexed { idx, _ -> idx != safeIdx }
+        var shuffledOthers = others.shuffled(random)
+        if (others.size > 1 && shuffledOthers == others) {
+            shuffledOthers = others.shuffled(random)
+        }
+        return Pair(listOf(current) + shuffledOthers, 0)
+    }
+
+    /**
+     * Kembalikan urutan asli antrean saat Shuffle dimatikan, mempertahankan lagu aktif
+     * dan menyinkronkan lagu yang mungkin dihapus/ditambah selama mode acak aktif.
+     */
+    fun restoreOriginalOrder(
+        currentQueue: List<SongEntity>,
+        currentIndex: Int,
+        originalQueue: List<SongEntity>?
+    ): Pair<List<SongEntity>, Int> {
+        if (currentQueue.isEmpty()) return Pair(emptyList(), 0)
+        val safeIdx = currentIndex.coerceIn(0, currentQueue.lastIndex)
+        val currentSong = currentQueue[safeIdx]
+        if (originalQueue.isNullOrEmpty()) return Pair(currentQueue, safeIdx)
+
+        val remainingCounts = HashMap<Long, Int>()
+        for (song in currentQueue) {
+            remainingCounts[song.id] = (remainingCounts[song.id] ?: 0) + 1
+        }
+        val restored = ArrayList<SongEntity>(currentQueue.size)
+        val usedIds = HashMap<Long, Int>()
+        for (orig in originalQueue) {
+            val avail = remainingCounts[orig.id] ?: 0
+            if (avail > 0) {
+                val occurrence = usedIds[orig.id] ?: 0
+                usedIds[orig.id] = occurrence + 1
+                val latestInstance = currentQueue.filter { it.id == orig.id }.getOrNull(occurrence) ?: orig
+                restored.add(latestInstance)
+                remainingCounts[orig.id] = avail - 1
+            }
+        }
+        for (song in currentQueue) {
+            val avail = remainingCounts[song.id] ?: 0
+            if (avail > 0) {
+                restored.add(song)
+                remainingCounts[song.id] = avail - 1
+            }
+        }
+        val restoredIdx = restored.indexOfFirst { it.id == currentSong.id }.takeIf { it >= 0 } ?: 0
+        return Pair(restored, restoredIdx)
+    }
+}
+
 /**
  * Pengontrol pemutaran musik di sisi klien (UI / ViewModel).
  * Mengelola MediaController, antrean lagu, shuffle, repeat, seek, sleep timer, dan deteksi error.
@@ -69,6 +132,8 @@ class MusicController(
     }
 
     private var currentPlaylist: List<SongEntity> = emptyList()
+    private var originalPlaylist: List<SongEntity>? = null
+    private var shuffleActive: Boolean = false
     private var progressJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var preResolveJob: Job? = null
@@ -113,7 +178,7 @@ class MusicController(
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            _playbackState.update { it.copy(isShuffleEnabled = shuffleModeEnabled) }
+            _playbackState.update { it.copy(isShuffleEnabled = shuffleActive) }
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
@@ -188,6 +253,8 @@ class MusicController(
      */
     fun playSongs(songs: List<SongEntity>, startIndex: Int = 0) {
         if (songs.isEmpty() || startIndex !in songs.indices) return
+        shuffleActive = false
+        originalPlaylist = null
         currentPlaylist = songs
 
         val targetSong = songs[startIndex]
@@ -256,6 +323,7 @@ class MusicController(
         }
         val playerStartIndex = if (hasUnresolved) 0 else startIndex
 
+        controller.shuffleModeEnabled = false
         controller.setMediaItems(mediaItems, playerStartIndex, 0L)
         controller.prepare()
         controller.play()
@@ -267,7 +335,7 @@ class MusicController(
                 isPlaying = true,
                 currentPosition = 0L,
                 duration = song.duration,
-                isShuffleEnabled = controller.shuffleModeEnabled,
+                isShuffleEnabled = shuffleActive,
                 repeatMode = controller.repeatMode
             )
         }
@@ -461,9 +529,98 @@ class MusicController(
 
     fun toggleShuffle() {
         val controller = mediaController ?: return
-        val newShuffle = !controller.shuffleModeEnabled
-        controller.shuffleModeEnabled = newShuffle
-        _playbackState.update { it.copy(isShuffleEnabled = newShuffle) }
+        if (currentPlaylist.isEmpty()) return
+
+        if (!shuffleActive) {
+            originalPlaylist = currentPlaylist.toList()
+            val (shuffledQueue, newIndex) = QueueShuffleHelper.shuffleKeepingCurrentFirst(
+                currentPlaylist,
+                _playbackState.value.currentIndex
+            )
+            shuffleActive = true
+            currentPlaylist = shuffledQueue
+            syncControllerQueueAroundCurrent(controller, shuffledQueue, newIndex)
+            _playbackState.update {
+                it.copy(
+                    queue = shuffledQueue,
+                    currentIndex = newIndex,
+                    currentSong = shuffledQueue.getOrNull(newIndex),
+                    isShuffleEnabled = true
+                )
+            }
+        } else {
+            val (restoredQueue, restoredIndex) = QueueShuffleHelper.restoreOriginalOrder(
+                currentPlaylist,
+                _playbackState.value.currentIndex,
+                originalPlaylist
+            )
+            shuffleActive = false
+            originalPlaylist = null
+            currentPlaylist = restoredQueue
+            syncControllerQueueAroundCurrent(controller, restoredQueue, restoredIndex)
+            _playbackState.update {
+                it.copy(
+                    queue = restoredQueue,
+                    currentIndex = restoredIndex,
+                    currentSong = restoredQueue.getOrNull(restoredIndex),
+                    isShuffleEnabled = false
+                )
+            }
+        }
+    }
+
+    /** Acak ulang semua lagu selain lagu yang sedang aktif (untuk tombol Acak Antrean). */
+    fun shuffleQueue() {
+        val controller = mediaController ?: return
+        if (currentPlaylist.isEmpty()) return
+        if (originalPlaylist == null) {
+            originalPlaylist = currentPlaylist.toList()
+        }
+        val (shuffledQueue, newIndex) = QueueShuffleHelper.shuffleKeepingCurrentFirst(
+            currentPlaylist,
+            _playbackState.value.currentIndex
+        )
+        shuffleActive = true
+        currentPlaylist = shuffledQueue
+        syncControllerQueueAroundCurrent(controller, shuffledQueue, newIndex)
+        _playbackState.update {
+            it.copy(
+                queue = shuffledQueue,
+                currentIndex = newIndex,
+                currentSong = shuffledQueue.getOrNull(newIndex),
+                isShuffleEnabled = true
+            )
+        }
+    }
+
+    private fun syncControllerQueueAroundCurrent(
+        controller: MediaController,
+        newQueue: List<SongEntity>,
+        newCurrentIndex: Int
+    ) {
+        controller.shuffleModeEnabled = false
+        val hasUnresolved = newQueue.any { !isPlayableDirectly(it) }
+        val exoIdx = controller.currentMediaItemIndex
+        if (exoIdx in 0 until controller.mediaItemCount) {
+            if (exoIdx + 1 < controller.mediaItemCount) {
+                controller.removeMediaItems(exoIdx + 1, controller.mediaItemCount)
+            }
+            if (exoIdx > 0) {
+                controller.removeMediaItems(0, exoIdx)
+            }
+            if (!hasUnresolved) {
+                if (newCurrentIndex > 0) {
+                    controller.addMediaItems(0, newQueue.subList(0, newCurrentIndex).map { it.toMediaItem() })
+                }
+                if (newCurrentIndex + 1 < newQueue.size) {
+                    controller.addMediaItems(
+                        newCurrentIndex + 1,
+                        newQueue.subList(newCurrentIndex + 1, newQueue.size).map { it.toMediaItem() }
+                    )
+                }
+            }
+        }
+        preResolveNextSong(newCurrentIndex)
     }
 
     fun toggleRepeatMode() {
@@ -480,8 +637,15 @@ class MusicController(
 
     private fun syncStateWithController() {
         val controller = mediaController ?: return
-        val index = controller.currentMediaItemIndex
+        val controllerIndex = controller.currentMediaItemIndex
         val currentId = controller.currentMediaItem?.mediaId?.toLongOrNull()
+        val index = when {
+            controllerIndex in currentPlaylist.indices &&
+                (currentId == null || currentPlaylist[controllerIndex].id == currentId) -> controllerIndex
+            currentId != null -> currentPlaylist.indexOfFirst { it.id == currentId }.takeIf { it >= 0 }
+                ?: _playbackState.value.currentIndex
+            else -> _playbackState.value.currentIndex
+        }
         val song = currentPlaylist.getOrNull(index)
             ?: currentPlaylist.firstOrNull { it.id == currentId }
             ?: _playbackState.value.currentSong
@@ -497,7 +661,7 @@ class MusicController(
                 isPlaying = isPlaying,
                 currentPosition = position,
                 duration = duration,
-                isShuffleEnabled = controller.shuffleModeEnabled,
+                isShuffleEnabled = shuffleActive,
                 repeatMode = controller.repeatMode
             )
         }

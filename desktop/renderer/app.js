@@ -88,10 +88,21 @@
     autoScrollLyrics: true,
 
     // Preferensi & Pengaturan
-    theme: localStorage.getItem('musikku_desktop_theme') || 'light',
+    theme: (() => {
+      if (!localStorage.getItem('kord_desktop_mono_v131')) {
+        localStorage.setItem('kord_desktop_mono_v131', '1');
+        localStorage.setItem('musikku_desktop_theme', 'monochrome');
+        return 'monochrome';
+      }
+      return localStorage.getItem('musikku_desktop_theme') || 'monochrome';
+    })(),
+    activeDownloadIds: new Set(),
+    currentToastDownloadId: null,
+    isBatchDownloading: false,
+    batchDownloadCancelled: false,
     language: localStorage.getItem('musikku_desktop_language') || 'id',
     autoPlayNext: localStorage.getItem('musikku_autoplay') !== 'false',
-    audioQuality: localStorage.getItem('musikku_audio_quality') || 'standard',
+    audioQuality: localStorage.getItem('musikku_audio_quality') || 'high',
     sleepTimerMinutes: 0,
     sleepTimerRemaining: 0,
     sleepTimerInterval: null
@@ -286,6 +297,12 @@
     onlineSearchWrap: document.getElementById('online-search-wrap'),
     onlineSearchInput: document.getElementById('online-search-input'),
     onlineRecentPopover: document.getElementById('online-recent-popover'),
+    onlineInstantPopover: document.getElementById('online-instant-popover'),
+    instantSuggestionsList: document.getElementById('instant-suggestions-list'),
+    instantDivider: document.getElementById('instant-divider'),
+    instantSongsLoading: document.getElementById('instant-songs-loading'),
+    instantSongsList: document.getElementById('instant-songs-list'),
+    instantSeeAll: document.getElementById('instant-see-all'),
     recentListOnline: document.getElementById('recent-list-online'),
     btnClearRecentOnline: document.getElementById('btn-clear-recent-online'),
     activeTunerLabel: document.getElementById('active-tuner-label'),
@@ -486,6 +503,7 @@
     downloadToast: document.getElementById('download-toast'),
     toastTitle: document.getElementById('toast-title'),
     toastBarFill: document.getElementById('toast-bar-fill'),
+    btnToastCancelDl: document.getElementById('btn-toast-cancel-dl'),
 
     // Context Menu
     contextMenu: document.getElementById('track-context-menu'),
@@ -597,6 +615,176 @@
     return song.id || song.sourceUrl || song.path || song.streamUrl || `${song.title || ''}_${song.artist || ''}`;
   }
 
+  function extractYouTubeVideoId(url) {
+    if (!url || typeof url !== 'string') return null;
+    const match = url.match(/(?:i\d?\.ytimg\.com|img\.youtube\.com)\/vi(?:_webp)?\/([A-Za-z0-9_-]{6,})\//i);
+    return match ? match[1] : null;
+  }
+
+  function normalizeYouTubeCoverUrl(url) {
+    if (!url || typeof url !== 'string') return url;
+    const vId = extractYouTubeVideoId(url);
+    if (!vId) return url;
+    if (/\/(?:hq|mq|sd)?default\.(?:jpg|webp)/i.test(url)) {
+      return `https://i.ytimg.com/vi/${vId}/maxresdefault.jpg`;
+    }
+    return url;
+  }
+
+  function applySmartCoverImage(imgEl, rawCoverUrl, onFallbackEmpty = null) {
+    if (!imgEl) return;
+    imgEl.classList.remove('yt-letterbox-zoom');
+    if (!rawCoverUrl) {
+      imgEl.onload = null;
+      imgEl.onerror = null;
+      imgEl.src = '';
+      if (typeof onFallbackEmpty === 'function') onFallbackEmpty();
+      return;
+    }
+
+    const vId = extractYouTubeVideoId(rawCoverUrl);
+    const candidates = vId
+      ? [
+          normalizeYouTubeCoverUrl(rawCoverUrl),
+          `https://i.ytimg.com/vi/${vId}/sddefault.jpg`,
+          `https://i.ytimg.com/vi/${vId}/hqdefault.jpg`
+        ].filter((u, idx, arr) => u && arr.indexOf(u) === idx)
+      : [rawCoverUrl];
+
+    let attempt = 0;
+
+    function loadCandidate(idx) {
+      if (idx >= candidates.length) {
+        imgEl.onload = null;
+        imgEl.onerror = null;
+        if (typeof onFallbackEmpty === 'function') onFallbackEmpty();
+        return;
+      }
+      attempt = idx;
+      const url = candidates[idx];
+      const isLetterboxCandidate = /\/(?:sd|hq)default\.(?:jpg|webp)/i.test(url);
+
+      imgEl.onload = () => {
+        // YouTube returns a 120x90 gray placeholder when maxresdefault/sddefault is absent.
+        if (vId && imgEl.naturalWidth > 0 && imgEl.naturalWidth <= 120 && attempt + 1 < candidates.length) {
+          loadCandidate(attempt + 1);
+          return;
+        }
+        imgEl.classList.toggle('yt-letterbox-zoom', isLetterboxCandidate);
+      };
+
+      imgEl.onerror = () => {
+        if (attempt + 1 < candidates.length) {
+          loadCandidate(attempt + 1);
+        } else {
+          imgEl.classList.remove('yt-letterbox-zoom');
+          if (typeof onFallbackEmpty === 'function') onFallbackEmpty();
+        }
+      };
+
+      imgEl.src = url;
+    }
+
+    loadCandidate(0);
+  }
+
+  let ambientPaletteRequestId = 0;
+  function resetAmbientPalette() {
+    const root = document.documentElement.style;
+    root.setProperty('--ambient-c1', 'rgba(58, 58, 58, 0.55)');
+    root.setProperty('--ambient-c2', 'rgba(34, 34, 34, 0.50)');
+    root.setProperty('--ambient-c3', 'rgba(68, 68, 68, 0.45)');
+    root.setProperty('--ambient-r1', '58');
+    root.setProperty('--ambient-g1', '58');
+    root.setProperty('--ambient-b1', '58');
+  }
+
+  function extractAndApplyAmbientPalette(coverUrl) {
+    const reqId = ++ambientPaletteRequestId;
+    if (!coverUrl) {
+      resetAmbientPalette();
+      return;
+    }
+
+    const probeUrl = normalizeYouTubeCoverUrl(coverUrl);
+    const probe = new Image();
+    probe.crossOrigin = 'anonymous';
+    probe.onload = () => {
+      if (reqId !== ambientPaletteRequestId) return;
+      if (probe.naturalWidth <= 120 && extractYouTubeVideoId(probeUrl)) {
+        const vId = extractYouTubeVideoId(probeUrl);
+        if (!probeUrl.includes('/hqdefault.')) {
+          probe.src = `https://i.ytimg.com/vi/${vId}/hqdefault.jpg`;
+          return;
+        }
+      }
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 24;
+        canvas.height = 24;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(probe, 0, 0, 24, 24);
+        const { data } = ctx.getImageData(0, 0, 24, 24);
+
+        const buckets = new Map();
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const max = Math.max(r, g, b);
+          const min = Math.min(r, g, b);
+          if (max < 36 || min > 235) continue;
+          const qr = (r >> 4) << 4;
+          const qg = (g >> 4) << 4;
+          const qb = (b >> 4) << 4;
+          const key = `${qr},${qg},${qb}`;
+          const prev = buckets.get(key) || { count: 0, rSum: 0, gSum: 0, bSum: 0, sat: (max - min) / (max || 1) };
+          prev.count++;
+          prev.rSum += r;
+          prev.gSum += g;
+          prev.bSum += b;
+          buckets.set(key, prev);
+        }
+
+        const sorted = Array.from(buckets.values())
+          .sort((a, b) => (b.count * (1 + b.sat * 1.4)) - (a.count * (1 + a.sat * 1.4)));
+
+        if (sorted.length === 0) {
+          resetAmbientPalette();
+          return;
+        }
+
+        const pick = (idx) => {
+          const item = sorted[Math.min(idx, sorted.length - 1)];
+          return [
+            Math.round(item.rSum / item.count),
+            Math.round(item.gSum / item.count),
+            Math.round(item.bSum / item.count)
+          ];
+        };
+
+        const [r1, g1, b1] = pick(0);
+        const [r2, g2, b2] = pick(1);
+        const [r3, g3, b3] = pick(2);
+
+        const root = document.documentElement.style;
+        root.setProperty('--ambient-c1', `rgba(${r1}, ${g1}, ${b1}, 0.62)`);
+        root.setProperty('--ambient-c2', `rgba(${r2}, ${g2}, ${b2}, 0.52)`);
+        root.setProperty('--ambient-c3', `rgba(${r3}, ${g3}, ${b3}, 0.48)`);
+        root.setProperty('--ambient-r1', String(r1));
+        root.setProperty('--ambient-g1', String(g1));
+        root.setProperty('--ambient-b1', String(b1));
+      } catch (_) {
+        resetAmbientPalette();
+      }
+    };
+    probe.onerror = () => {
+      if (reqId === ambientPaletteRequestId) resetAmbientPalette();
+    };
+    probe.src = probeUrl;
+  }
+
   function getSongCover(song) {
     if (!song) return null;
     const key = getSongKey(song);
@@ -609,7 +797,7 @@
     if (song.path && state.customCovers && state.customCovers[song.path]) {
       return state.customCovers[song.path];
     }
-    return song.cover || null;
+    return song.cover ? normalizeYouTubeCoverUrl(song.cover) : null;
   }
 
   function setCustomCover(song, dataUrl) {
@@ -668,16 +856,22 @@
   function updateDiscCoverUI() {
     const currentSong = state.currentSong;
     const coverUrl = currentSong ? getSongCover(currentSong) : null;
+    extractAndApplyAmbientPalette(coverUrl);
 
     // 1. Hero Dial Disc
     if (elements.dialDisc && elements.dialCoverImg && elements.dialCenterIcon) {
       if (coverUrl) {
-        elements.dialCoverImg.src = coverUrl;
         elements.dialCoverImg.classList.remove('hidden');
         elements.dialCenterIcon.classList.add('hidden');
         elements.dialDisc.classList.add('has-cover');
+        applySmartCoverImage(elements.dialCoverImg, coverUrl, () => {
+          elements.dialCoverImg.classList.add('hidden');
+          elements.dialCenterIcon.classList.remove('hidden');
+          elements.dialDisc.classList.remove('has-cover');
+        });
       } else {
         elements.dialCoverImg.src = '';
+        elements.dialCoverImg.classList.remove('yt-letterbox-zoom');
         elements.dialCoverImg.classList.add('hidden');
         elements.dialCenterIcon.classList.remove('hidden');
         elements.dialDisc.classList.remove('has-cover');
@@ -687,12 +881,17 @@
     // 2. Now Playing Big Disc
     if (elements.npDisc && elements.npCoverImg && elements.npDiscIcon) {
       if (coverUrl) {
-        elements.npCoverImg.src = coverUrl;
         elements.npCoverImg.classList.remove('hidden');
         elements.npDiscIcon.classList.add('hidden');
         elements.npDisc.classList.add('has-cover');
+        applySmartCoverImage(elements.npCoverImg, coverUrl, () => {
+          elements.npCoverImg.classList.add('hidden');
+          elements.npDiscIcon.classList.remove('hidden');
+          elements.npDisc.classList.remove('has-cover');
+        });
       } else {
         elements.npCoverImg.src = '';
+        elements.npCoverImg.classList.remove('yt-letterbox-zoom');
         elements.npCoverImg.classList.add('hidden');
         elements.npDiscIcon.classList.remove('hidden');
         elements.npDisc.classList.remove('has-cover');
@@ -702,12 +901,17 @@
     // 3. Mini Player Disc
     if (elements.miniDisc && elements.miniCoverImg && elements.miniCenterIcon) {
       if (coverUrl) {
-        elements.miniCoverImg.src = coverUrl;
         elements.miniCoverImg.classList.remove('hidden');
         elements.miniCenterIcon.classList.add('hidden');
         elements.miniDisc.classList.add('has-cover');
+        applySmartCoverImage(elements.miniCoverImg, coverUrl, () => {
+          elements.miniCoverImg.classList.add('hidden');
+          elements.miniCenterIcon.classList.remove('hidden');
+          elements.miniDisc.classList.remove('has-cover');
+        });
       } else {
         elements.miniCoverImg.src = '';
+        elements.miniCoverImg.classList.remove('yt-letterbox-zoom');
         elements.miniCoverImg.classList.add('hidden');
         elements.miniCenterIcon.classList.remove('hidden');
         elements.miniDisc.classList.remove('has-cover');
@@ -2224,11 +2428,10 @@
     const songCover = getSongCover(song);
     if (songCover) {
       const img = document.createElement('img');
-      img.src = songCover;
       img.alt = '';
-      img.onerror = () => {
+      applySmartCoverImage(img, songCover, () => {
         discEl.innerHTML = `<div class="disc-fallback" style="background:${getGradientStyle(song.title)}"><span class="material-icons-round" style="font-size:22px;">music_note</span></div>`;
-      };
+      });
       discEl.appendChild(img);
     } else {
       discEl.innerHTML = `<div class="disc-fallback" style="background:${getGradientStyle(song.title || song.path)}"><span class="material-icons-round" style="font-size:22px;">music_note</span></div>`;
@@ -2283,15 +2486,26 @@
       });
       act1.appendChild(removeBtn);
     } else if (song.isOnline) {
+      const isDownloading = state.activeDownloadIds.has(String(song.id));
       const dlBtn = document.createElement('button');
-      dlBtn.className = `action-btn ${isDownloaded ? 'downloaded' : ''}`;
-      dlBtn.title = isDownloaded ? 'Tersimpan Offline' : 'Unduh Lagu';
-      dlBtn.innerHTML = `<span class="material-icons-round">${isDownloaded ? 'cloud_done' : 'download'}</span>`;
-      if (!isDownloaded) {
+      if (isDownloading) {
+        dlBtn.className = 'action-btn downloading-cancel';
+        dlBtn.title = 'Batalkan Unduhan';
+        dlBtn.innerHTML = '<span class="material-icons-round">close</span>';
         dlBtn.addEventListener('click', (e) => {
           e.stopPropagation();
-          downloadSingleTrack(song, dlBtn);
+          cancelActiveDownload(song.id);
         });
+      } else {
+        dlBtn.className = `action-btn ${isDownloaded ? 'downloaded' : ''}`;
+        dlBtn.title = isDownloaded ? 'Tersimpan Offline' : 'Unduh Lagu';
+        dlBtn.innerHTML = `<span class="material-icons-round">${isDownloaded ? 'cloud_done' : 'download'}</span>`;
+        if (!isDownloaded) {
+          dlBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            downloadSingleTrack(song, dlBtn);
+          });
+        }
       }
       act1.appendChild(dlBtn);
     }
@@ -2592,6 +2806,10 @@
   function setOnlineSource(source) {
     state.onlineSource = source;
     const isYt = source === 'youtube';
+    clearTimeout(ytSuggestTimer);
+    clearTimeout(ytInstantTimer);
+    clearTimeout(onlineSearchTimer);
+    hideYouTubeInstantPopover();
 
     elements.srcYt?.classList.toggle('active', isYt);
     elements.srcYt?.setAttribute('aria-selected', isYt ? 'true' : 'false');
@@ -2752,24 +2970,207 @@
     fetchOnlineTracks(state.onlineCurrentQuery, true);
   });
 
+  let onlineSearchTimer = null;
+  let ytSuggestTimer = null;
+  let ytInstantTimer = null;
+  let ytLiveSeq = 0;
+
+  function hideYouTubeInstantPopover() {
+    elements.onlineInstantPopover?.classList.add('hidden');
+  }
+
+  function commitYouTubeSearch(queryText) {
+    const q = String(queryText || '').trim();
+    if (!q) return;
+    clearTimeout(ytSuggestTimer);
+    clearTimeout(ytInstantTimer);
+    clearTimeout(onlineSearchTimer);
+    ytLiveSeq++;
+    hideYouTubeInstantPopover();
+    elements.onlineRecentPopover?.classList.add('hidden');
+    if (isSpotifyUrl(q)) {
+      if (elements.onlineSearchInput) elements.onlineSearchInput.value = '';
+      openSpotifyImportModal(q, true);
+      return;
+    }
+    if (elements.onlineSearchInput) elements.onlineSearchInput.value = q;
+    saveRecentSearch(q, 'online');
+    if (elements.activeTunerLabel) elements.activeTunerLabel.textContent = `"${q}"`;
+    elements.tunerStops?.querySelectorAll('.stop').forEach(s => s.removeAttribute('aria-pressed'));
+    fetchOnlineTracks(q);
+  }
+
+  function renderYouTubeInstantPopover(query, suggestions, songs, isLoadingSongs) {
+    if (!elements.onlineInstantPopover) return;
+    if (state.onlineSource !== 'youtube' || query.length < 2) {
+      hideYouTubeInstantPopover();
+      return;
+    }
+
+    if (elements.instantSuggestionsList) {
+      elements.instantSuggestionsList.innerHTML = '';
+      (suggestions || []).forEach(sugg => {
+        const row = document.createElement('div');
+        row.className = 'instant-sugg-row';
+        row.innerHTML = `
+          <div class="instant-sugg-icon"><span class="material-icons-round">search</span></div>
+          <span class="instant-sugg-text"></span>
+          <button type="button" class="instant-sugg-fill" title="Isi kata kunci"><span class="material-icons-round" style="font-size:15px;">north_west</span></button>
+        `;
+        row.querySelector('.instant-sugg-text').textContent = sugg;
+        row.querySelector('.instant-sugg-fill').addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (elements.onlineSearchInput) {
+            elements.onlineSearchInput.value = sugg;
+            elements.onlineSearchInput.focus();
+            elements.onlineSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+        });
+        row.addEventListener('click', () => commitYouTubeSearch(sugg));
+        elements.instantSuggestionsList.appendChild(row);
+      });
+    }
+
+    if (elements.instantDivider) {
+      const hasSugg = (suggestions || []).length > 0;
+      const hasBody = isLoadingSongs || (songs || []).length > 0;
+      elements.instantDivider.classList.toggle('hidden', !(hasSugg && hasBody));
+    }
+
+    if (elements.instantSongsLoading) {
+      elements.instantSongsLoading.classList.toggle('hidden', !(isLoadingSongs && (songs || []).length === 0));
+    }
+
+    if (elements.instantSongsList) {
+      elements.instantSongsList.innerHTML = '';
+      const mappedSongs = (songs || []).map(t => ({
+        ...t,
+        path: t.streamUrl || t.sourceUrl || t.id,
+        isOnline: true
+      }));
+      mappedSongs.forEach((song, idx) => {
+        const row = document.createElement('div');
+        row.className = 'instant-song-row';
+        row.innerHTML = `
+          <div class="instant-song-cover"><img alt="" /></div>
+          <div class="instant-song-meta">
+            <span class="instant-song-title"></span>
+            <span class="instant-song-sub"></span>
+          </div>
+          <button type="button" class="instant-song-add" title="Tambah ke Playlist">
+            <span class="material-icons-round" style="font-size:20px;">add_circle_outline</span>
+          </button>
+        `;
+        const imgEl = row.querySelector('.instant-song-cover img');
+        applySmartCoverImage(imgEl, getSongCover(song));
+        row.querySelector('.instant-song-title').textContent = song.title || 'Lagu YouTube';
+        row.querySelector('.instant-song-sub').textContent = `Lagu • ${song.artist || 'YouTube Music'}`;
+        row.querySelector('.instant-song-add').addEventListener('click', (e) => {
+          e.stopPropagation();
+          openSongToPlaylistModal(song);
+        });
+        row.addEventListener('click', () => {
+          hideYouTubeInstantPopover();
+          playSong(song, mappedSongs, idx);
+        });
+        elements.instantSongsList.appendChild(row);
+      });
+    }
+
+    if (elements.instantSeeAll) {
+      elements.instantSeeAll.textContent = `Lihat semua hasil untuk "${query}"`;
+      elements.instantSeeAll.classList.remove('hidden');
+      elements.instantSeeAll.onclick = () => commitYouTubeSearch(query);
+    }
+
+    elements.onlineInstantPopover.classList.remove('hidden');
+  }
+
   elements.onlineSearchInput?.addEventListener('focus', () => {
+    const q = (elements.onlineSearchInput.value || '').trim();
+    if (state.onlineSource === 'youtube' && q.length >= 2 && !isSpotifyUrl(q)) {
+      elements.onlineInstantPopover?.classList.remove('hidden');
+      elements.onlineRecentPopover?.classList.add('hidden');
+      return;
+    }
     renderRecentSearchPopover('online');
     elements.onlineRecentPopover?.classList.remove('hidden');
   });
 
   elements.onlineSearchInput?.addEventListener('click', (e) => {
     e.stopPropagation();
+    const q = (elements.onlineSearchInput.value || '').trim();
+    if (state.onlineSource === 'youtube' && q.length >= 2 && !isSpotifyUrl(q)) {
+      elements.onlineInstantPopover?.classList.remove('hidden');
+      elements.onlineRecentPopover?.classList.add('hidden');
+      return;
+    }
     renderRecentSearchPopover('online');
     elements.onlineRecentPopover?.classList.remove('hidden');
   });
 
-  let onlineSearchTimer = null;
   elements.onlineSearchInput?.addEventListener('input', (e) => {
     const q = e.target.value.trim();
+    clearTimeout(onlineSearchTimer);
+    clearTimeout(ytSuggestTimer);
+    clearTimeout(ytInstantTimer);
+
+    if (state.onlineSource === 'youtube') {
+      if (!q) {
+        ytLiveSeq++;
+        hideYouTubeInstantPopover();
+        renderRecentSearchPopover('online');
+        elements.onlineRecentPopover?.classList.remove('hidden');
+        const defaultGenres = ONLINE_GENRES.youtube;
+        const activeItem = defaultGenres.find(g => g.id === state.activeGenre) || defaultGenres[0];
+        if (elements.activeTunerLabel) elements.activeTunerLabel.textContent = activeItem.label;
+        fetchOnlineTracks(activeItem.query);
+        return;
+      }
+
+      if (isSpotifyUrl(q)) {
+        hideYouTubeInstantPopover();
+        elements.onlineRecentPopover?.classList.add('hidden');
+        elements.onlineSearchInput.value = '';
+        openSpotifyImportModal(q, true);
+        return;
+      }
+
+      elements.onlineRecentPopover?.classList.add('hidden');
+      if (q.length < 2) {
+        ytLiveSeq++;
+        hideYouTubeInstantPopover();
+        return;
+      }
+
+      const seq = ++ytLiveSeq;
+      let currentSuggestions = [];
+      let currentInstantSongs = [];
+      let isLoadingInstant = true;
+
+      renderYouTubeInstantPopover(q, currentSuggestions, currentInstantSongs, isLoadingInstant);
+
+      ytSuggestTimer = setTimeout(async () => {
+        const list = await window.elektronAPI?.youtubeSuggest?.(q).catch(() => []);
+        if (seq !== ytLiveSeq || state.onlineSource !== 'youtube') return;
+        currentSuggestions = Array.isArray(list) ? list : [];
+        renderYouTubeInstantPopover(q, currentSuggestions, currentInstantSongs, isLoadingInstant);
+      }, 220);
+
+      ytInstantTimer = setTimeout(async () => {
+        const songs = await window.elektronAPI?.youtubeInstantSearch?.(q).catch(() => []);
+        if (seq !== ytLiveSeq || state.onlineSource !== 'youtube') return;
+        currentInstantSongs = Array.isArray(songs) ? songs : [];
+        isLoadingInstant = false;
+        renderYouTubeInstantPopover(q, currentSuggestions, currentInstantSongs, isLoadingInstant);
+      }, 420);
+      return;
+    }
+
+    // Jamendo mode: tetap gunakan mekanisme pencarian sebelumnya (khusus YouTube untuk saran/lagu instan)
     if (q) {
       elements.onlineRecentPopover?.classList.add('hidden');
     }
-    clearTimeout(onlineSearchTimer);
     onlineSearchTimer = setTimeout(() => {
       if (q) {
         if (isSpotifyUrl(q)) {
@@ -2796,20 +3197,11 @@
     if (e.key === 'Enter') {
       const q = elements.onlineSearchInput.value.trim();
       if (q) {
-        clearTimeout(onlineSearchTimer);
-        elements.onlineRecentPopover?.classList.add('hidden');
-        if (isSpotifyUrl(q)) {
-          elements.onlineSearchInput.value = '';
-          openSpotifyImportModal(q, true);
-          return;
-        }
-        saveRecentSearch(q, 'online');
-        if (elements.activeTunerLabel) elements.activeTunerLabel.textContent = `"${q}"`;
-        elements.tunerStops?.querySelectorAll('.stop').forEach(s => s.removeAttribute('aria-pressed'));
-        fetchOnlineTracks(q);
+        commitYouTubeSearch(q);
       }
     } else if (e.key === 'Escape') {
       elements.onlineRecentPopover?.classList.add('hidden');
+      hideYouTubeInstantPopover();
     }
   });
 
@@ -2836,10 +3228,11 @@
     });
   });
 
-  // Klik di luar bar pencarian menutup popover riwayat
+  // Klik di luar bar pencarian menutup popover riwayat & saran
   window.addEventListener('click', (e) => {
     if (!elements.onlineSearchWrap?.contains(e.target)) {
       elements.onlineRecentPopover?.classList.add('hidden');
+      hideYouTubeInstantPopover();
     }
     if (!elements.libSearchWrap?.contains(e.target)) {
       elements.libRecentPopover?.classList.add('hidden');
@@ -3321,6 +3714,12 @@
 
   elements.plDetailDownloadAll?.addEventListener('click', async () => {
     if (!state.activePlaylistId || !window.elektronAPI?.downloadTrack) return;
+
+    if (state.isBatchDownloading) {
+      await cancelActiveDownload('__BATCH__');
+      return;
+    }
+
     const pl = state.playlists.find(p => p.id === state.activePlaylistId);
     if (!pl) return;
     const trackIds = Array.isArray(pl.trackIds) ? pl.trackIds : [];
@@ -3334,43 +3733,67 @@
     }
 
     const btn = elements.plDetailDownloadAll;
-    btn.disabled = true;
+    const defaultBtnHtml = btn.innerHTML;
+    state.isBatchDownloading = true;
+    state.batchDownloadCancelled = false;
+    btn.innerHTML = '<span class="material-icons-round">close</span><span>Batal Unduhan</span>';
+
     let successCount = 0;
 
-    for (let i = 0; i < pending.length; i++) {
-      const t = pending[i];
-      const pct = Math.round(((i) / pending.length) * 100);
-      showDownloadToast(`Mengunduh (${i + 1}/${pending.length}): ${t.title}...`, Math.max(5, pct));
-      try {
-        const result = await window.elektronAPI.downloadTrack({ ...t, audioQuality: state.audioQuality });
-        if (result && result.success) {
-          successCount++;
-          const newDownloadedSong = {
-            id: t.id,
-            title: result.title || t.title,
-            artist: result.artist || t.artist,
-            album: result.album || t.album,
-            path: result.filePath,
-            duration: t.duration || result.duration || 0,
-            cover: t.cover || result.cover || '',
-            size: result.size || 0,
-            isDownloaded: true
-          };
-          state.downloadedSongs.unshift(newDownloadedSong);
-          saveDownloads();
-          state.allSongs.unshift(newDownloadedSong);
-          updateDownloadsCountBadge();
+    try {
+      for (let i = 0; i < pending.length; i++) {
+        if (state.batchDownloadCancelled) break;
+        const t = pending[i];
+        const tKey = String(t.id);
+        state.activeDownloadIds.add(tKey);
+        const pct = Math.round((i / pending.length) * 100);
+        showDownloadToast(`Mengunduh (${i + 1}/${pending.length}): ${t.title}...`, Math.max(5, pct), '__BATCH__');
+        try {
+          const result = await window.elektronAPI.downloadTrack({ ...t, audioQuality: state.audioQuality });
+          if (result && result.cancelled) {
+            state.batchDownloadCancelled = true;
+            break;
+          }
+          if (result && result.success) {
+            successCount++;
+            const newDownloadedSong = {
+              id: t.id,
+              title: result.title || t.title,
+              artist: result.artist || t.artist,
+              album: result.album || t.album,
+              path: result.filePath,
+              duration: t.duration || result.duration || 0,
+              cover: t.cover || result.cover || '',
+              size: result.size || 0,
+              isDownloaded: true
+            };
+            state.downloadedSongs.unshift(newDownloadedSong);
+            saveDownloads();
+            state.allSongs.unshift(newDownloadedSong);
+            updateDownloadsCountBadge();
+          }
+        } catch (err) {
+          console.warn('Batch download skip:', t.title, err);
+        } finally {
+          state.activeDownloadIds.delete(tKey);
         }
-      } catch (err) {
-        console.warn('Batch download skip:', t.title, err);
+      }
+    } finally {
+      const wasCancelled = state.batchDownloadCancelled;
+      state.isBatchDownloading = false;
+      state.batchDownloadCancelled = false;
+      btn.innerHTML = defaultBtnHtml;
+      btn.disabled = false;
+      renderPlaylistDetail(pl.id);
+      renderLibraryInsights();
+      if (wasCancelled) {
+        showDownloadToast(`Unduhan dibatalkan (${successCount} selesai)`, 0);
+        hideDownloadToast(2400);
+      } else {
+        showDownloadToast(`Selesai mengunduh ${successCount} dari ${pending.length} lagu!`, 100);
+        hideDownloadToast(3000);
       }
     }
-
-    btn.disabled = false;
-    renderPlaylistDetail(pl.id);
-    renderLibraryInsights();
-    showDownloadToast(`Selesai mengunduh ${successCount} dari ${pending.length} lagu!`, 100);
-    hideDownloadToast(3000);
   });
 
   // Ubah Nama Playlist
@@ -4037,8 +4460,22 @@
     }
   });
 
-  elements.btnCloseModal?.addEventListener('click', () => elements.downloadModal.classList.add('hidden'));
-  elements.btnCancelModal?.addEventListener('click', () => elements.downloadModal.classList.add('hidden'));
+  let activeUrlDownloadId = null;
+
+  async function closeOrCancelUrlDownloadModal() {
+    if (activeUrlDownloadId) {
+      const idToCancel = activeUrlDownloadId;
+      activeUrlDownloadId = null;
+      await cancelActiveDownload(idToCancel);
+      elements.btnStartUrlDownload.disabled = false;
+      elements.modalProgressFill.style.width = '0%';
+      elements.modalDlProgress.classList.add('hidden');
+    }
+    elements.downloadModal.classList.add('hidden');
+  }
+
+  elements.btnCloseModal?.addEventListener('click', closeOrCancelUrlDownloadModal);
+  elements.btnCancelModal?.addEventListener('click', closeOrCancelUrlDownloadModal);
 
   elements.btnStartUrlDownload?.addEventListener('click', async () => {
     const url = elements.inputDlUrl.value.trim();
@@ -4049,6 +4486,8 @@
 
     const title = elements.inputDlTitle.value.trim() || 'Kord Audio';
     const artist = elements.inputDlArtist.value.trim() || 'Unknown Artist';
+    const dlId = 'url_' + Date.now();
+    activeUrlDownloadId = dlId;
 
     elements.btnStartUrlDownload.disabled = true;
     elements.modalDlProgress.classList.remove('hidden');
@@ -4057,7 +4496,7 @@
 
     try {
       const result = await window.elektronAPI.downloadTrack({
-        id: 'url_' + Date.now(),
+        id: dlId,
         sourceUrl: url,
         streamUrl: url,
         downloadUrl: url,
@@ -4067,12 +4506,21 @@
         audioQuality: state.audioQuality
       });
 
+      activeUrlDownloadId = null;
+
+      if (result && result.cancelled) {
+        elements.modalProgressFill.style.width = '0%';
+        elements.modalProgressText.textContent = 'Unduhan dibatalkan';
+        elements.btnStartUrlDownload.disabled = false;
+        return;
+      }
+
       if (result && result.success) {
         elements.modalProgressFill.style.width = '100%';
         elements.modalProgressText.textContent = 'Unduhan Berhasil!';
 
         const downloadedItem = {
-          id: 'url_' + Date.now(),
+          id: dlId,
           title: result.title || title,
           artist: result.artist || artist,
           album: 'MusikKu Downloads',
@@ -4095,6 +4543,7 @@
         }, 1200);
       }
     } catch (err) {
+      activeUrlDownloadId = null;
       console.error('URL download error:', err);
       elements.modalProgressFill.style.width = '0%';
       elements.modalProgressText.textContent = 'Gagal mengunduh: ' + (err.message || 'Error');
@@ -4312,20 +4761,64 @@
     hideDownloadToast(2800);
   });
 
-  // ─── Downloader Logic (Single Track) ───────────────────────────────────────
-  function showDownloadToast(title, progress = 0) {
+  // ─── Downloader Logic (Single Track & Cancel) ─────────────────────────────
+  let toastHideTimer = null;
+
+  function showDownloadToast(title, progress = 0, cancelTargetId = null) {
+    if (toastHideTimer) {
+      clearTimeout(toastHideTimer);
+      toastHideTimer = null;
+    }
     elements.downloadToast.classList.remove('hidden');
     elements.toastTitle.textContent = title;
     elements.toastBarFill.style.width = `${progress}%`;
+    state.currentToastDownloadId = cancelTargetId;
+    if (elements.btnToastCancelDl) {
+      elements.btnToastCancelDl.classList.toggle('hidden', !cancelTargetId);
+    }
   }
 
   function hideDownloadToast(delay = 2500) {
-    setTimeout(() => {
+    if (toastHideTimer) clearTimeout(toastHideTimer);
+    toastHideTimer = setTimeout(() => {
       elements.downloadToast.classList.add('hidden');
+      state.currentToastDownloadId = null;
+      elements.btnToastCancelDl?.classList.add('hidden');
+      toastHideTimer = null;
     }, delay);
   }
 
+  async function cancelActiveDownload(targetId) {
+    if (!targetId) return;
+    if (targetId === '__BATCH__') {
+      state.batchDownloadCancelled = true;
+      try {
+        await window.elektronAPI?.cancelDownload?.('__ALL__');
+      } catch (_) {}
+      state.activeDownloadIds.clear();
+      return;
+    }
+    const key = String(targetId);
+    state.activeDownloadIds.delete(key);
+    try {
+      await window.elektronAPI?.cancelDownload?.(targetId);
+    } catch (_) {}
+    showDownloadToast('Unduhan dibatalkan', 0);
+    hideDownloadToast(2200);
+    renderCurrentScreenTracks();
+  }
+
+  elements.btnToastCancelDl?.addEventListener('click', () => {
+    if (state.currentToastDownloadId) {
+      cancelActiveDownload(state.currentToastDownloadId);
+    }
+  });
+
   function handleDownloadProgress(data) {
+    if (data.status === 'cancelled') {
+      if (data.id !== undefined) state.activeDownloadIds.delete(String(data.id));
+      return;
+    }
     if (elements.modalDlProgress && !elements.modalDlProgress.classList.contains('hidden')) {
       if (data.progress) {
         elements.modalProgressFill.style.width = `${data.progress}%`;
@@ -4335,23 +4828,43 @@
     if (data.status === 'completed' || data.progress >= 100) {
       showDownloadToast('Unduhan selesai!', 100);
       hideDownloadToast(3000);
-    } else {
-      showDownloadToast(`Mengunduh (${data.progress}%)...`, data.progress);
+    } else if (!state.isBatchDownloading) {
+      showDownloadToast(`Mengunduh (${data.progress}%)...`, data.progress, data.id || state.currentToastDownloadId);
     }
   }
 
   async function downloadSingleTrack(track, btnEl = null) {
     if (!window.elektronAPI?.downloadTrack) return;
 
-    if (btnEl) {
-      btnEl.innerHTML = '<span class="material-icons-round">sync</span>';
-      btnEl.disabled = true;
+    const dlKey = String(track.id);
+    if (state.activeDownloadIds.has(dlKey)) {
+      await cancelActiveDownload(track.id);
+      return;
     }
 
-    showDownloadToast(`Mengunduh: ${track.title}...`, 5);
+    state.activeDownloadIds.add(dlKey);
+
+    if (btnEl) {
+      btnEl.className = 'action-btn downloading-cancel';
+      btnEl.innerHTML = '<span class="material-icons-round">close</span>';
+      btnEl.title = 'Batalkan Unduhan';
+      btnEl.disabled = false;
+    }
+
+    showDownloadToast(`Mengunduh: ${track.title}...`, 5, track.id);
 
     try {
       const result = await window.elektronAPI.downloadTrack({ ...track, audioQuality: state.audioQuality });
+      if (result && result.cancelled) {
+        if (btnEl) {
+          btnEl.className = 'action-btn';
+          btnEl.innerHTML = '<span class="material-icons-round">download</span>';
+          btnEl.title = 'Unduh Lagu';
+          btnEl.disabled = false;
+        }
+        return;
+      }
+
       if (result && result.success) {
         showDownloadToast(`Selesai diunduh: ${track.title}`, 100);
         hideDownloadToast(3000);
@@ -4362,16 +4875,19 @@
           artist: result.artist || track.artist,
           album: result.album || track.album,
           path: result.filePath,
-          duration: track.duration || 0,
+          duration: track.duration || result.duration || 0,
           cover: track.cover || '',
-          size: result.size || 0
+          size: result.size || 0,
+          isDownloaded: true
         };
 
         state.downloadedSongs.unshift(newDownloadedSong);
         saveDownloads();
         state.allSongs.unshift(newDownloadedSong);
+        updateDownloadsCountBadge();
 
         if (btnEl) {
+          btnEl.className = 'action-btn downloaded';
           btnEl.innerHTML = '<span class="material-icons-round">cloud_done</span>';
           btnEl.title = 'Tersimpan Offline';
         }
@@ -4383,9 +4899,13 @@
       showDownloadToast('Gagal mengunduh lagu', 0);
       hideDownloadToast(4000);
       if (btnEl) {
+        btnEl.className = 'action-btn';
         btnEl.innerHTML = '<span class="material-icons-round">download</span>';
+        btnEl.title = 'Unduh Lagu';
         btnEl.disabled = false;
       }
+    } finally {
+      state.activeDownloadIds.delete(dlKey);
     }
   }
 
@@ -4458,7 +4978,7 @@
 
   // ─── Layar Pengaturan (Settings Logic) ────────────────────────────────────
   function applyTheme(themeName) {
-    state.theme = themeName || 'light';
+    state.theme = themeName || 'monochrome';
     localStorage.setItem('musikku_desktop_theme', state.theme);
     if (state.theme === 'light') {
       document.body.removeAttribute('data-theme');
@@ -4562,9 +5082,9 @@
       settings_autoplay_sub: 'Lanjutkan lagu berikutnya dalam antrean setelah lagu saat ini berakhir',
       settings_quality_title: 'Kualitas Streaming Online',
       settings_quality_sub: 'Pilih kompromi antara kualitas audio terbaik dan efisiensi kuota data',
-      quality_high: 'Tinggi (256 - 320 kbps)',
-      quality_std: 'Standar (160 kbps)',
-      quality_low: 'Hemat Kuota (96 kbps)',
+      quality_high: 'Tinggi (Opus ~160 kbps)',
+      quality_std: 'Standar (AAC 128 kbps)',
+      quality_low: 'Hemat Kuota (~64 - 96 kbps)',
       settings_folders_title: 'Folder & Penyimpanan Musik',
       settings_folders_desc: 'Lokasi folder di komputermu yang dipindai untuk koleksi lagu lokal',
       btn_settings_add_folder: 'Tambah Folder',
@@ -4730,9 +5250,9 @@
       settings_autoplay_sub: 'Play the next song in queue when current song ends',
       settings_quality_title: 'Online Streaming Quality',
       settings_quality_sub: 'Choose compromise between highest audio quality and data efficiency',
-      quality_high: 'High (256 - 320 kbps)',
-      quality_std: 'Standard (160 kbps)',
-      quality_low: 'Data Saver (96 kbps)',
+      quality_high: 'High (Opus ~160 kbps)',
+      quality_std: 'Standard (AAC 128 kbps)',
+      quality_low: 'Data Saver (~64 - 96 kbps)',
       settings_folders_title: 'Music Folders & Storage',
       settings_folders_desc: 'Folders on your computer scanned for local music files',
       btn_settings_add_folder: 'Add Folder',
@@ -4898,9 +5418,9 @@
       settings_autoplay_sub: '当前歌曲播放完毕后自动继续播放队列',
       settings_quality_title: '在线流媒体音质',
       settings_quality_sub: '在最佳音质与流量节省之间取得平衡',
-      quality_high: '高音质 (256 - 320 kbps)',
-      quality_std: '标准 (160 kbps)',
-      quality_low: '省流量 (96 kbps)',
+      quality_high: '高音质 (Opus ~160 kbps)',
+      quality_std: '标准 (AAC 128 kbps)',
+      quality_low: '省流量 (~64 - 96 kbps)',
       settings_folders_title: '音乐文件夹与存储',
       settings_folders_desc: '用于扫描本地音乐文件的电脑文件夹路径',
       btn_settings_add_folder: '添加文件夹',
@@ -5066,9 +5586,9 @@
       settings_autoplay_sub: 'Continuar com a próxima música da fila quando a atual terminar',
       settings_quality_title: 'Qualidade de Streaming Online',
       settings_quality_sub: 'Escolha entre melhor fidelidade sonora e economia de dados',
-      quality_high: 'Alta (256 - 320 kbps)',
-      quality_std: 'Padrão (160 kbps)',
-      quality_low: 'Econômica (96 kbps)',
+      quality_high: 'Alta (Opus ~160 kbps)',
+      quality_std: 'Padrão (AAC 128 kbps)',
+      quality_low: 'Econômica (~64 - 96 kbps)',
       settings_folders_title: 'Pastas & Armazenamento',
       settings_folders_desc: 'Pastas no seu computador verificadas para arquivos de áudio locais',
       btn_settings_add_folder: 'Adicionar Pasta',
@@ -5234,9 +5754,9 @@
       settings_autoplay_sub: 'Продолжать воспроизведение очереди после завершения текущего трека',
       settings_quality_title: 'Качество онлайн-потока',
       settings_quality_sub: 'Баланс между наилучшим звучанием и экономией трафика',
-      quality_high: 'Высокое (256 - 320 кбит/с)',
-      quality_std: 'Стандартное (160 кбит/с)',
-      quality_low: 'Экономия трафика (96 кбит/с)',
+      quality_high: 'Высокое (Opus ~160 кбит/с)',
+      quality_std: 'Стандартное (AAC 128 кбит/с)',
+      quality_low: 'Экономия трафика (~64 - 96 кбит/с)',
       settings_folders_title: 'Папки и хранилище музыки',
       settings_folders_desc: 'Папки на компьютере, сканируемые для поиска локальной музыки',
       btn_settings_add_folder: 'Добавить папку',
@@ -5403,9 +5923,9 @@
       settings_autoplay_sub: '再生終了後、キュー内の次の曲を自動的に再生します',
       settings_quality_title: 'オンライン音質',
       settings_quality_sub: '高音質とデータ節約のバランスを選択',
-      quality_high: '高音質 (256 - 320 kbps)',
-      quality_std: '標準 (160 kbps)',
-      quality_low: 'データ節約 (96 kbps)',
+      quality_high: '高音質 (Opus ~160 kbps)',
+      quality_std: '標準 (AAC 128 kbps)',
+      quality_low: 'データ節約 (~64 - 96 kbps)',
       settings_folders_title: '音楽フォルダとストレージ',
       settings_folders_desc: 'ローカル音楽ファイルをスキャンするフォルダ',
       btn_settings_add_folder: 'フォルダを追加',
@@ -5697,7 +6217,7 @@
 
     const qualitySelect = document.getElementById('setting-audio-quality');
     if (qualitySelect) {
-      qualitySelect.value = state.audioQuality || 'standard';
+      qualitySelect.value = state.audioQuality || 'high';
     }
   }
 
@@ -5710,6 +6230,7 @@
         if (theme) {
           applyTheme(theme);
           const themeNames = {
+            monochrome: 'Monochrome Glass',
             light: 'Light Sky Blue',
             emerald: 'Dark Emerald',
             dark: 'Midnight Obsidian'
@@ -5818,12 +6339,12 @@
       });
 
       if (confirmed) {
-        applyTheme('light');
+        applyTheme('monochrome');
         applyLanguage('id');
         state.autoPlayNext = true;
         localStorage.setItem('musikku_autoplay', 'true');
-        state.audioQuality = 'standard';
-        localStorage.setItem('musikku_audio_quality', 'standard');
+        state.audioQuality = 'high';
+        localStorage.setItem('musikku_audio_quality', 'high');
         startSleepTimer(0);
         renderSettingsView();
         showDownloadToast('Pengaturan telah direset ke setelan awal', 100);

@@ -45,17 +45,17 @@ function getYtDlpCommand() {
   return 'yt-dlp';
 }
 
-function getYtDlpFormatSelector(quality = 'standard', preferM4a = false) {
+function getYtDlpFormatSelector(quality = 'high', preferM4a = false) {
   if (quality === 'high') {
-    return preferM4a ? 'ba[ext=m4a]/ba/b' : 'ba[abr>=192]/ba/b';
+    return preferM4a ? 'ba[ext=m4a]/ba/b' : 'ba[acodec*=opus]/ba[abr>=160]/ba/b';
   }
   if (quality === 'saver') {
     return preferM4a ? 'ba[abr<=96][ext=m4a]/ba[abr<=96]/wa/ba/b' : 'ba[abr<=96]/wa/ba/b';
   }
-  return preferM4a ? 'ba[abr<=160][ext=m4a]/ba[ext=m4a]/ba/b' : 'ba[abr<=160]/ba/b';
+  return preferM4a ? 'ba[abr<=160][ext=m4a]/ba[ext=m4a]/ba/b' : 'ba[ext=m4a][abr<=160]/ba[abr<=160]/ba/b';
 }
 
-function resolveDirectAudioUrl(url, audioQuality = 'standard') {
+function resolveDirectAudioUrl(url, audioQuality = 'high') {
   return new Promise((resolve) => {
     const ytdlpBin = getYtDlpCommand();
     const args = [
@@ -521,7 +521,7 @@ function fetchJson(url, redirectCount = 0) {
         port: parsed.port || (parsed.protocol === 'http:' ? 80 : 443),
         path: parsed.pathname + parsed.search,
         headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Kord-Desktop/1.3.0',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 Kord-Desktop/1.3.1',
           'Accept': 'application/json'
         },
         timeout: 8000
@@ -560,6 +560,25 @@ const INVIDIOUS_INSTANCES = [
   'https://invidious.perennialte.ch'
 ];
 
+function getBestYouTubeCover(videoId, thumbnails) {
+  if (Array.isArray(thumbnails)) {
+    const square = [...thumbnails].reverse().find(t => {
+      const url = String(t?.url || '');
+      const w = Number(t?.width) || 0;
+      const h = Number(t?.height) || 0;
+      return url && ((w >= 200 && w === h) || url.includes('lh3.googleusercontent.com'));
+    });
+    if (square?.url) return square.url;
+  }
+  if (videoId) {
+    return `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`;
+  }
+  if (Array.isArray(thumbnails) && thumbnails.length > 0) {
+    return thumbnails[thumbnails.length - 1]?.url || '';
+  }
+  return '';
+}
+
 async function searchYouTubeViaHttp(query, page = 1) {
   const q = (query || '').trim();
   const targetQuery = (!q || q === 'popular' || q === 'trending') ? 'Trending Musik Indonesia' : q;
@@ -582,8 +601,7 @@ async function searchYouTubeViaHttp(query, page = 1) {
 
           const ytUrl = `https://www.youtube.com/watch?v=${vId}`;
           const fallbackQ = `${item.title || ''} ${item.author || item.uploader || ''}`.replace(/[/\\?%*:|"<>]/g, ' ').replace(/\s+/g, ' ').trim();
-          const cover = item.videoThumbnails?.find(t => t.quality === 'high' || t.quality === 'medium')?.url 
-            || `https://i.ytimg.com/vi/${vId}/hqdefault.jpg`;
+          const cover = getBestYouTubeCover(vId, item.videoThumbnails);
 
           tracks.push({
             id: 'yt_' + vId,
@@ -734,7 +752,7 @@ function searchYouTube(query, page = 1) {
                 artist: item.uploader || item.channel || 'Artis',
                 album: 'YouTube Music',
                 duration: rawDuration,
-                cover: item.thumbnails?.[item.thumbnails.length - 1]?.url || `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`,
+                cover: getBestYouTubeCover(item.id, item.thumbnails),
                 streamUrl: `http://127.0.0.1:${streamServerPort}/stream?url=${encodeURIComponent(ytUrl)}&q=${encodeURIComponent(fallbackQ)}&id=${item.id}`,
                 sourceUrl: ytUrl,
                 downloadUrl: ytUrl,
@@ -819,6 +837,97 @@ async function searchJamendo(query, page = 1) {
   }
   return [];
 }
+
+// 0. YouTube Autocomplete Suggestions & Fast Instant Search
+ipcMain.handle('youtube-suggest', async (_event, query = '') => {
+  const trimmed = String(query || '').trim();
+  if (trimmed.length < 2) return [];
+  try {
+    const url = `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=${encodeURIComponent(trimmed)}`;
+    const data = await fetchJson(url);
+    const rawList = Array.isArray(data) && Array.isArray(data[1]) ? data[1] : [];
+    const seen = new Set();
+    const cleaned = [];
+    for (const item of rawList) {
+      const s = String(item || '').trim();
+      if (!s) continue;
+      const key = s.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        cleaned.push(s);
+        if (cleaned.length >= 5) break;
+      }
+    }
+    return cleaned;
+  } catch (_) {
+    return [];
+  }
+});
+
+ipcMain.handle('youtube-instant-search', async (_event, query = '') => {
+  const trimmed = String(query || '').trim();
+  if (trimmed.length < 2) return [];
+
+  const ytdlpBin = getYtDlpCommand();
+  const tracks = await new Promise((resolve) => {
+    try {
+      execFile(
+        ytdlpBin,
+        [
+          '--extractor-args', 'youtube:player_client=web,mweb,android',
+          '-j', '--flat-playlist',
+          '--playlist-items', '1:8',
+          `ytsearch8:${trimmed}`
+        ],
+        { timeout: 9000, maxBuffer: 5 * 1024 * 1024 },
+        (err, stdout) => {
+          if (err || !stdout || !stdout.trim()) return resolve([]);
+          const lines = stdout.trim().split('\n').filter(Boolean);
+          const list = [];
+          const seen = new Set();
+          for (const line of lines) {
+            try {
+              const item = JSON.parse(line);
+              const rawDuration = Math.round(item.duration || 0);
+              if (rawDuration <= 45 || rawDuration > 900) continue;
+              if (!item.id || seen.has(item.id)) continue;
+              seen.add(item.id);
+              const ytUrl = `https://www.youtube.com/watch?v=${item.id}`;
+              const fallbackQ = `${item.title || ''} ${item.uploader || item.channel || ''}`.replace(/[/\\?%*:|"<>]/g, ' ').replace(/\s+/g, ' ').trim();
+              list.push({
+                id: 'yt_' + item.id,
+                youtubeId: item.id,
+                title: item.title,
+                artist: item.uploader || item.channel || 'Artis',
+                album: 'YouTube Music',
+                duration: rawDuration,
+                cover: getBestYouTubeCover(item.id, item.thumbnails),
+                streamUrl: `http://127.0.0.1:${streamServerPort}/stream?url=${encodeURIComponent(ytUrl)}&q=${encodeURIComponent(fallbackQ)}&id=${item.id}`,
+                sourceUrl: ytUrl,
+                downloadUrl: ytUrl,
+                isOnline: true,
+                isFullTrack: true,
+                source: 'YouTube Music'
+              });
+              if (list.length >= 6) break;
+            } catch (_) {}
+          }
+          resolve(list);
+        }
+      );
+    } catch (_) {
+      resolve([]);
+    }
+  });
+
+  if (tracks.length > 0) return tracks;
+  try {
+    const fallback = await searchYouTubeViaHttp(trimmed, 1);
+    return (fallback || []).slice(0, 6);
+  } catch (_) {
+    return [];
+  }
+});
 
 // 1. Online Search Handler (Supports source: 'youtube' | 'jamendo' | 'all')
 ipcMain.handle('online-search', async (_event, queryOrOptions = '') => {
@@ -942,7 +1051,7 @@ ipcMain.handle('resolve-stream-url', async (_event, targetOrSong) => {
 
   // 1. Prioritas: Coba dapatkan direct CDN URL (googlevideo / sndcdn) via yt-dlp -g
   // Direct CDN URL langsung di-stream oleh HTML5 audio tanpa beban proxy lokal (bisa scrubbing & fast buffer)
-  const audioQuality = (typeof targetOrSong === 'object' && targetOrSong?.audioQuality) || 'standard';
+  const audioQuality = (typeof targetOrSong === 'object' && targetOrSong?.audioQuality) || 'high';
   try {
     const directUrl = await resolveDirectAudioUrl(url, audioQuality);
     if (directUrl && directUrl.startsWith('http')) {
@@ -1054,12 +1163,82 @@ ipcMain.handle('get-lyrics', async (_event, params = {}) => {
   return null;
 });
 
-// 3. Download Track Handler (Full-length audio download to disk with progress)
+// 3. Download Track & Cancel Download Handlers
+const activeDownloads = new Map();
+
+function cleanupPartialFile(filePath) {
+  if (!filePath) return;
+  try {
+    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  } catch (_) {}
+  try {
+    if (fs.existsSync(`${filePath}.part`)) fs.unlinkSync(`${filePath}.part`);
+  } catch (_) {}
+}
+
+function cancelDownloadEntry(key) {
+  const entry = activeDownloads.get(key);
+  if (!entry) return false;
+  entry.cancelled = true;
+  if (entry.child) {
+    try {
+      entry.child.kill('SIGTERM');
+    } catch (_) {}
+  }
+  if (entry.req) {
+    try {
+      entry.req.destroy();
+    } catch (_) {}
+  }
+  if (entry.fileStream) {
+    try {
+      entry.fileStream.destroy();
+    } catch (_) {}
+  }
+  cleanupPartialFile(entry.targetPath);
+  activeDownloads.delete(key);
+  if (typeof entry.finishCancelled === 'function') {
+    entry.finishCancelled();
+  }
+  mainWindow?.webContents.send('download-progress', {
+    id: entry.trackId ?? key,
+    progress: 0,
+    status: 'cancelled'
+  });
+  return true;
+}
+
+ipcMain.handle('cancel-download', (_event, trackId) => {
+  if (trackId === '__ALL__') {
+    for (const key of Array.from(activeDownloads.keys())) {
+      cancelDownloadEntry(key);
+    }
+    return { success: true };
+  }
+  const cancelled = cancelDownloadEntry(String(trackId));
+  return { success: cancelled };
+});
+
 ipcMain.handle('online-download', async (_event, track) => {
   const downloadsDir = path.join(app.getPath('music'), 'MusikKu Downloads');
   if (!fs.existsSync(downloadsDir)) {
     fs.mkdirSync(downloadsDir, { recursive: true });
   }
+
+  const dlKey = String(track.id || Date.now());
+  if (activeDownloads.has(dlKey)) {
+    cancelDownloadEntry(dlKey);
+  }
+  const dlEntry = {
+    trackId: track.id ?? dlKey,
+    cancelled: false,
+    child: null,
+    req: null,
+    fileStream: null,
+    targetPath: '',
+    finishCancelled: null
+  };
+  activeDownloads.set(dlKey, dlEntry);
 
   // Retrieve raw target URL from any available field
   let rawUrl = (track.sourceUrl || track.downloadUrl || track.streamUrl || track.path || (track.youtubeId ? `https://www.youtube.com/watch?v=${track.youtubeId}` : '')).trim();
@@ -1113,14 +1292,31 @@ ipcMain.handle('online-download', async (_event, track) => {
     const targetSource = (rawUrl.startsWith('http') || isSearchSource) ? rawUrl : `https://www.youtube.com/watch?v=${rawUrl}`;
     const fileName = `${safeArtist} - ${safeTitle}.m4a`;
     const targetPath = path.join(downloadsDir, fileName);
-    const dlFormat = getYtDlpFormatSelector(track?.audioQuality || 'standard', true);
+    dlEntry.targetPath = targetPath;
+    const dlFormat = getYtDlpFormatSelector(track?.audioQuality || 'high', true);
 
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const settleCancelled = () => {
+        if (settled) return;
+        settled = true;
+        cleanupPartialFile(targetPath);
+        activeDownloads.delete(dlKey);
+        resolve({ success: false, cancelled: true });
+      };
+      dlEntry.finishCancelled = settleCancelled;
+
+      if (dlEntry.cancelled) {
+        return settleCancelled();
+      }
+
       mainWindow?.webContents.send('download-progress', { id: track.id, progress: 20, status: 'downloading' });
       const ytdlpBin = getYtDlpCommand();
       const fallbackQ = `${artist} ${title}`.replace(/[/\\?%*:|"<>]/g, ' ').replace(/\s+/g, ' ').trim();
 
       function execDownload(source, isFallback = false) {
+        if (dlEntry.cancelled) return settleCancelled();
+
         const dlArgs = (isFallback || isSearchSource)
           ? [
               '--match-filter', 'duration > 45 & duration < 900',
@@ -1136,7 +1332,11 @@ ipcMain.handle('online-download', async (_event, track) => {
               source
             ];
 
-        execFile(ytdlpBin, dlArgs, (err) => {
+        dlEntry.child = execFile(ytdlpBin, dlArgs, (err) => {
+          if (dlEntry.cancelled || settled) {
+            return settleCancelled();
+          }
+
           let fileDownloaded = false;
           try {
             fileDownloaded = fs.existsSync(targetPath) && fs.statSync(targetPath).size > 10000;
@@ -1148,6 +1348,8 @@ ipcMain.handle('online-download', async (_event, track) => {
               mainWindow?.webContents.send('download-progress', { id: track.id, progress: 45, status: 'downloading' });
               return execDownload(`scsearch5:${fallbackQ}`, true);
             }
+            activeDownloads.delete(dlKey);
+            settled = true;
             return reject(err || new Error('Gagal mengunduh file audio'));
           }
 
@@ -1159,7 +1361,6 @@ ipcMain.handle('online-download', async (_event, track) => {
               const mm = require('music-metadata');
               const meta = fs.existsSync(targetPath) ? fs.readFileSync(targetPath) : null;
               if (meta) {
-                // Parse synchronously from buffer or parseFile
                 mm.parseFile(targetPath).then(parsed => {
                   if (parsed && parsed.format && parsed.format.duration) {
                     realDuration = Math.round(parsed.format.duration);
@@ -1168,6 +1369,8 @@ ipcMain.handle('online-download', async (_event, track) => {
               }
             } catch (e) {}
 
+            activeDownloads.delete(dlKey);
+            settled = true;
             mainWindow?.webContents.send('download-progress', { id: track.id, progress: 100, status: 'completed' });
             resolve({
               success: true,
@@ -1181,6 +1384,8 @@ ipcMain.handle('online-download', async (_event, track) => {
               size: stats.size
             });
           } catch (statErr) {
+            activeDownloads.delete(dlKey);
+            settled = true;
             reject(statErr);
           }
         });
@@ -1195,15 +1400,33 @@ ipcMain.handle('online-download', async (_event, track) => {
   const ext = isM4a ? '.m4a' : '.mp3';
   const fileName = `${safeArtist} - ${safeTitle}${ext}`;
   const targetPath = path.join(downloadsDir, fileName);
+  dlEntry.targetPath = targetPath;
 
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const settleCancelled = () => {
+      if (settled) return;
+      settled = true;
+      cleanupPartialFile(targetPath);
+      activeDownloads.delete(dlKey);
+      resolve({ success: false, cancelled: true });
+    };
+    dlEntry.finishCancelled = settleCancelled;
+
     function downloadFromUrl(currentUrl, redirectCount = 0) {
+      if (dlEntry.cancelled) return settleCancelled();
       if (redirectCount > 5) {
+        activeDownloads.delete(dlKey);
+        settled = true;
         return reject(new Error('Terlalu banyak redirect HTTP'));
       }
 
       const client = currentUrl.startsWith('https') ? https : http;
       const req = client.get(currentUrl, (res) => {
+        if (dlEntry.cancelled) {
+          res.destroy();
+          return settleCancelled();
+        }
         if (res.statusCode === 301 || res.statusCode === 302 || res.statusCode === 303 || res.statusCode === 307 || res.statusCode === 308) {
           const redirectLocation = res.headers.location;
           if (redirectLocation) {
@@ -1212,14 +1435,21 @@ ipcMain.handle('online-download', async (_event, track) => {
         }
 
         if (res.statusCode !== 200) {
+          activeDownloads.delete(dlKey);
+          settled = true;
           return reject(new Error(`Gagal mengunduh file: HTTP status ${res.statusCode}`));
         }
 
         const totalBytes = parseInt(res.headers['content-length'] || '0', 10);
         let receivedBytes = 0;
         const fileStream = fs.createWriteStream(targetPath);
+        dlEntry.fileStream = fileStream;
 
         res.on('data', (chunk) => {
+          if (dlEntry.cancelled) {
+            res.destroy();
+            return;
+          }
           receivedBytes += chunk.length;
           if (totalBytes > 0) {
             const progress = Math.round((receivedBytes / totalBytes) * 100);
@@ -1237,6 +1467,11 @@ ipcMain.handle('online-download', async (_event, track) => {
 
         fileStream.on('finish', () => {
           fileStream.close();
+          if (dlEntry.cancelled || settled) {
+            return settleCancelled();
+          }
+          activeDownloads.delete(dlKey);
+          settled = true;
           mainWindow?.webContents.send('download-progress', {
             id: track.id,
             progress: 100,
@@ -1257,18 +1492,29 @@ ipcMain.handle('online-download', async (_event, track) => {
         });
 
         fileStream.on('error', (err) => {
-          fs.unlink(targetPath, () => {});
+          if (dlEntry.cancelled || settled) {
+            return settleCancelled();
+          }
+          cleanupPartialFile(targetPath);
+          activeDownloads.delete(dlKey);
+          settled = true;
           reject(err);
         });
       });
 
+      dlEntry.req = req;
       req.on('error', (err) => {
-        fs.unlink(targetPath, () => {});
+        if (dlEntry.cancelled || settled) {
+          return settleCancelled();
+        }
+        cleanupPartialFile(targetPath);
+        activeDownloads.delete(dlKey);
+        settled = true;
         reject(err);
       });
     }
 
-    downloadFromUrl(downloadUrl);
+    downloadFromUrl(rawUrl);
   });
 });
 

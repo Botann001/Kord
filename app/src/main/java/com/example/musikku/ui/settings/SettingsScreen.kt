@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.GppGood
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Language
@@ -77,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.musikku.R
 import com.example.musikku.data.preferences.AppLanguage
+import com.example.musikku.data.preferences.AudioQuality
 import com.example.musikku.data.preferences.ThemeMode
 import com.example.musikku.security.SecurityGuard
 import com.example.musikku.ui.spotify.SpotifyEmblem
@@ -88,6 +90,7 @@ import java.io.File
 fun SettingsScreen(
     currentThemeMode: ThemeMode,
     currentLanguage: AppLanguage,
+    currentAudioQuality: AudioQuality = AudioQuality.HIGH,
     downloadOnlyWifi: Boolean,
     sleepTimerSeconds: Long,
     contentPadding: PaddingValues,
@@ -100,6 +103,7 @@ fun SettingsScreen(
     onBack: (() -> Unit)? = null,
     onThemeModeChanged: (ThemeMode) -> Unit,
     onLanguageChanged: (AppLanguage) -> Unit,
+    onAudioQualityChanged: (AudioQuality) -> Unit = {},
     onToggleDownloadOnlyWifi: (Boolean) -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     onCancelSleepTimer: () -> Unit
@@ -342,6 +346,62 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // ─── 2b. Kualitas Streaming YouTube ────────────────────────────────────
+        item {
+            ElevatedCard(
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Kualitas Streaming YouTube",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    AudioQuality.entries.forEach { quality ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onAudioQualityChanged(quality) }
+                                .padding(vertical = 6.dp, horizontal = 4.dp)
+                        ) {
+                            RadioButton(
+                                selected = currentAudioQuality == quality,
+                                onClick = { onAudioQualityChanged(quality) }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = quality.label,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (currentAudioQuality == quality) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = quality.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }

@@ -52,6 +52,22 @@ class DownloadSongWorker(
 
         fun notificationIdForSong(songId: Long): Int =
             (songId.hashCode() and 0x7FFFFFFF).let { if (it == 0) 1001 else it }
+
+        fun detectAudioExtension(downloadUrl: String): String {
+            val lower = downloadUrl.lowercase(Locale.ROOT)
+            val isWebmOrOpus = lower.contains("audio/webm") ||
+                lower.contains("audio%2fwebm") ||
+                lower.contains("itag=251") ||
+                lower.contains("itag=250") ||
+                lower.contains("itag=249")
+            if (isWebmOrOpus) return "webm"
+            val isMp4OrM4a = lower.contains("audio/mp4") ||
+                lower.contains("audio%2fmp4") ||
+                lower.contains("itag=140") ||
+                lower.contains("itag=139") ||
+                lower.contains("googlevideo.com")
+            return if (isMp4OrM4a) "m4a" else "mp3"
+        }
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -136,9 +152,7 @@ class DownloadSongWorker(
 
             // Bersihkan karakter terlarang untuk nama file dan tentukan ekstensi file yang sesuai
             val safeFileName = title.replace("[^a-zA-Z0-9.-]".toRegex(), "_")
-            val isMp4OrM4a = downloadUrl.contains("audio/mp4") || downloadUrl.contains("itag=140") ||
-                    downloadUrl.contains("itag=139") || downloadUrl.contains("googlevideo.com")
-            val extension = if (isMp4OrM4a) "m4a" else "mp3"
+            val extension = detectAudioExtension(downloadUrl)
             val destFile = File(musicDir, "${safeFileName}_$songId.$extension")
             targetFile = destFile
 

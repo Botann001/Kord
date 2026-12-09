@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.musikku.data.local.entity.SongEntity
 import com.example.musikku.data.preferences.AppLanguage
+import com.example.musikku.data.preferences.AudioQuality
 import com.example.musikku.data.preferences.SettingsRepository
 import com.example.musikku.data.preferences.ThemeMode
 import com.example.musikku.data.remote.dto.JamendoTrackDto
@@ -29,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -70,6 +72,9 @@ class LibraryViewModel(
     private val _sortOrder = MutableStateFlow(SongSortOrder.TITLE_AZ)
     private val pendingDownloadJobs = ConcurrentHashMap<Long, Job>()
     private val cancelledDownloadIds: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+    private var youTubeSuggestJob: Job? = null
+    private var youTubeLiveSearchJob: Job? = null
+    private var youTubeFullSearchJob: Job? = null
 
     private val songsFlow = _searchQuery.flatMapLatest { query ->
         if (query.isBlank()) repository.allSongs
@@ -112,7 +117,8 @@ class LibraryViewModel(
         val userName: String,
         val userAvatarUri: String,
         val userBio: String,
-        val listeningStats: com.example.musikku.data.repository.ListeningTimeStats
+        val listeningStats: com.example.musikku.data.repository.ListeningTimeStats,
+        val audioQuality: AudioQuality
     )
 
     private val defaultListeningStatsFlow = MutableStateFlow(com.example.musikku.data.repository.ListeningTimeStats())
@@ -137,9 +143,10 @@ class LibraryViewModel(
             settingsRepository.userName,
             settingsRepository.userAvatarUri,
             settingsRepository.userBio,
-            listeningStatsRepository?.liveStats ?: defaultListeningStatsFlow
-        ) { name, avatar, bio, stats ->
-            listOf(name, avatar, bio, stats)
+            listeningStatsRepository?.liveStats ?: defaultListeningStatsFlow,
+            settingsRepository.audioQuality
+        ) { name, avatar, bio, stats, audioQuality ->
+            listOf(name, avatar, bio, stats, audioQuality)
         }
     ) { list1, list2, list3, list4 ->
         @Suppress("UNCHECKED_CAST")
@@ -161,7 +168,8 @@ class LibraryViewModel(
             userName = list4[0] as String,
             userAvatarUri = list4[1] as String,
             userBio = list4[2] as String,
-            listeningStats = list4[3] as com.example.musikku.data.repository.ListeningTimeStats
+            listeningStats = list4[3] as com.example.musikku.data.repository.ListeningTimeStats,
+            audioQuality = list4[4] as AudioQuality
         )
     }
 
@@ -214,6 +222,7 @@ class LibraryViewModel(
             downloadOnlyWifi = tabState.downloadOnlyWifi,
             themeMode = tabState.themeMode,
             appLanguage = tabState.appLanguage,
+            audioQuality = tabState.audioQuality,
             sortOrder = tabState.sortOrder,
             recentSearches = tabState.recentSearches,
             recentlyPlayedSongs = recentlyPlayed,
@@ -489,10 +498,16 @@ class LibraryViewModel(
     }
 
     fun loadTrendingYouTube(forceRefresh: Boolean = false) {
+        youTubeSuggestJob?.cancel()
+        youTubeLiveSearchJob?.cancel()
         if (!forceRefresh && _youTubeState.value.trendingTracks.isNotEmpty()) {
             _youTubeState.update {
                 it.copy(
                     query = "",
+                    liveQuery = "",
+                    suggestions = emptyList(),
+                    instantResults = emptyList(),
+                    isLoadingInstant = false,
                     results = emptyList(),
                     isSearching = false,
                     errorMessage = null
@@ -504,6 +519,10 @@ class LibraryViewModel(
             _youTubeState.update {
                 it.copy(
                     query = "",
+                    liveQuery = "",
+                    suggestions = emptyList(),
+                    instantResults = emptyList(),
+                    isLoadingInstant = false,
                     results = emptyList(),
                     isSearching = true,
                     errorMessage = null
@@ -535,9 +554,16 @@ class LibraryViewModel(
     }
 
     fun clearYouTubeSearch() {
+        youTubeSuggestJob?.cancel()
+        youTubeLiveSearchJob?.cancel()
+        youTubeFullSearchJob?.cancel()
         _youTubeState.update {
             it.copy(
                 query = "",
+                liveQuery = "",
+                suggestions = emptyList(),
+                instantResults = emptyList(),
+                isLoadingInstant = false,
                 results = emptyList(),
                 isSearching = false,
                 errorMessage = null
@@ -557,8 +583,85 @@ class LibraryViewModel(
         return youTubeMusicRepository.searchMusic(query.trim()).getOrNull() ?: emptyList()
     }
 
+    fun onYouTubeQueryInputChanged(rawInput: String) {
+        val trimmed = rawInput.trim()
+        youTubeSuggestJob?.cancel()
+        youTubeLiveSearchJob?.cancel()
+
+        if (trimmed.isEmpty()) {
+            _youTubeState.update {
+                it.copy(
+                    liveQuery = "",
+                    suggestions = emptyList(),
+                    instantResults = emptyList(),
+                    isLoadingInstant = false
+                )
+            }
+            if (_youTubeState.value.query.isNotBlank()) {
+                clearYouTubeSearch()
+            }
+            return
+        }
+
+        if (trimmed.length < 2 || isSpotifyLink(trimmed)) {
+            _youTubeState.update {
+                it.copy(
+                    liveQuery = trimmed,
+                    suggestions = emptyList(),
+                    instantResults = emptyList(),
+                    isLoadingInstant = false
+                )
+            }
+            return
+        }
+
+        if (trimmed.equals(_youTubeState.value.query.trim(), ignoreCase = true)) {
+            _youTubeState.update {
+                it.copy(
+                    liveQuery = "",
+                    suggestions = emptyList(),
+                    instantResults = emptyList(),
+                    isLoadingInstant = false
+                )
+            }
+            return
+        }
+
+        _youTubeState.update {
+            it.copy(
+                liveQuery = trimmed,
+                isLoadingInstant = true
+            )
+        }
+
+        youTubeSuggestJob = viewModelScope.launch {
+            delay(220L)
+            val raw = youTubeMusicRepository.getSearchSuggestions(trimmed)
+            val cleaned = sanitizeSearchSuggestions(raw, maxCount = 5)
+            if (_youTubeState.value.liveQuery == trimmed) {
+                _youTubeState.update { it.copy(suggestions = cleaned) }
+            }
+        }
+
+        youTubeLiveSearchJob = viewModelScope.launch {
+            delay(420L)
+            val result = youTubeMusicRepository.searchInstantMusic(trimmed)
+            if (_youTubeState.value.liveQuery == trimmed) {
+                val tracks = result.getOrNull().orEmpty().take(8)
+                _youTubeState.update {
+                    it.copy(
+                        instantResults = tracks,
+                        isLoadingInstant = false
+                    )
+                }
+            }
+        }
+    }
+
     fun searchYouTube(query: String) {
         val queryClean = query.trim()
+        youTubeSuggestJob?.cancel()
+        youTubeLiveSearchJob?.cancel()
         if (queryClean.isBlank()) {
             clearYouTubeSearch()
             return
@@ -566,15 +669,28 @@ class LibraryViewModel(
 
         // Jika input adalah tautan Spotify (Track/Album/Playlist), alihkan ke import Spotify otomatis
         if (isSpotifyLink(queryClean)) {
+            _youTubeState.update {
+                it.copy(
+                    liveQuery = "",
+                    suggestions = emptyList(),
+                    instantResults = emptyList(),
+                    isLoadingInstant = false
+                )
+            }
             importSpotifyLink(queryClean)
             return
         }
 
-        viewModelScope.launch {
+        youTubeFullSearchJob?.cancel()
+        youTubeFullSearchJob = viewModelScope.launch {
             settingsRepository.addRecentSearch(queryClean)
             _youTubeState.update {
                 it.copy(
                     query = queryClean,
+                    liveQuery = "",
+                    suggestions = emptyList(),
+                    instantResults = emptyList(),
+                    isLoadingInstant = false,
                     isSearching = true,
                     isLoadingMore = false,
                     hasMoreResults = true,
@@ -1068,7 +1184,7 @@ class LibraryViewModel(
 
         val job = viewModelScope.launch {
             try {
-                val streamResult = youTubeMusicRepository.resolveAudioStream(track)
+                val streamResult = youTubeMusicRepository.resolveAudioStream(track, forDownload = true)
                 if (!isActive || cancelledDownloadIds.contains(safeId)) {
                     return@launch
                 }
@@ -1278,6 +1394,24 @@ class LibraryViewModel(
     fun setAppLanguage(language: AppLanguage) {
         viewModelScope.launch {
             settingsRepository.setAppLanguage(language)
+        }
+    }
+
+    /**
+     * Ubah preferensi kualitas audio streaming YouTube (HIGH, STANDARD, SAVER).
+     */
+    fun setAudioQuality(quality: AudioQuality) {
+        viewModelScope.launch {
+            settingsRepository.setAudioQuality(quality)
+        }
+    }
+
+    val nowPlayingFullCover: StateFlow<Boolean> = settingsRepository.nowPlayingFullCover
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    fun setNowPlayingFullCover(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setNowPlayingFullCover(enabled)
         }
     }
 
@@ -1607,6 +1741,10 @@ class LibraryViewModel(
         musicController.toggleShuffle()
     }
 
+    fun shuffleQueue() {
+        musicController.shuffleQueue()
+    }
+
     fun toggleRepeatMode() {
         musicController.toggleRepeatMode()
     }
@@ -1701,6 +1839,24 @@ class LibraryViewModel(
                 currentDownloadingIds - targetSongIds,
                 currentProgressMap - targetSongIds
             )
+        }
+
+        internal fun sanitizeSearchSuggestions(
+            raw: List<String>,
+            maxCount: Int = 5
+        ): List<String> {
+            val seen = HashSet<String>()
+            val result = ArrayList<String>(maxCount)
+            for (item in raw) {
+                val trimmed = item.trim()
+                if (trimmed.isEmpty()) continue
+                val key = trimmed.lowercase()
+                if (seen.add(key)) {
+                    result.add(trimmed)
+                    if (result.size >= maxCount) break
+                }
+            }
+            return result
         }
     }
 }

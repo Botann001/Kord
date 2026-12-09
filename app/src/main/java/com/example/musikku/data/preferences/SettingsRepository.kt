@@ -18,6 +18,13 @@ enum class ThemeMode {
     DARK
 }
 
+/** Preferensi kualitas streaming & unduhan YouTube. */
+enum class AudioQuality(val label: String, val description: String) {
+    HIGH("Tinggi (Opus ~160 kbps)", "Kualitas tertinggi YouTube, suara lebih jernih"),
+    STANDARD("Standar (AAC 128 kbps)", "Seimbang antara kualitas dan kuota"),
+    SAVER("Hemat Kuota (~64 kbps)", "Lebih ringan untuk jaringan lambat")
+}
+
 /** Bahasa tampilan aplikasi yang didukung. */
 enum class AppLanguage(val code: String, val displayName: String, val nativeName: String) {
     SYSTEM("system", "System Default", "Ikuti Sistem"),
@@ -43,6 +50,8 @@ class SettingsRepository(private val context: Context) {
         val KEY_DOWNLOAD_ONLY_WIFI = booleanPreferencesKey("download_only_wifi")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
+        val KEY_AUDIO_QUALITY = stringPreferencesKey("audio_quality")
+        val KEY_NOW_PLAYING_FULL_COVER = booleanPreferencesKey("now_playing_full_cover")
         val KEY_RECENT_SEARCHES = stringPreferencesKey("recent_searches_ordered")
         val KEY_RECENTLY_PLAYED_IDS = stringPreferencesKey("recently_played_song_ids")
         val KEY_USER_NAME = stringPreferencesKey("user_name")
@@ -113,6 +122,33 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAppLanguage(language: AppLanguage) {
         context.dataStore.edit { preferences ->
             preferences[KEY_APP_LANGUAGE] = language.name
+        }
+    }
+
+    /** Preferensi kualitas audio streaming YouTube. Default HIGH (Opus ~160 kbps). */
+    val audioQuality: Flow<AudioQuality> = context.dataStore.data.map { preferences ->
+        val saved = preferences[KEY_AUDIO_QUALITY] ?: AudioQuality.HIGH.name
+        try {
+            AudioQuality.valueOf(saved)
+        } catch (_: Exception) {
+            AudioQuality.HIGH
+        }
+    }
+
+    suspend fun setAudioQuality(quality: AudioQuality) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_AUDIO_QUALITY] = quality.name
+        }
+    }
+
+    /** Mode tampilan cover penuh pada layar Now Playing (default: true). */
+    val nowPlayingFullCover: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[KEY_NOW_PLAYING_FULL_COVER] ?: true
+    }
+
+    suspend fun setNowPlayingFullCover(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_NOW_PLAYING_FULL_COVER] = enabled
         }
     }
 

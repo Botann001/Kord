@@ -9,9 +9,10 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
-import coil.ImageLoader
+import coil.Coil
 import coil.request.ImageRequest
 import coil.request.SuccessResult
+import com.example.musikku.util.YouTubeArtworkUtils
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -29,10 +30,6 @@ class CoilBitmapLoader(
     private val context: Context,
     private val coroutineScope: CoroutineScope = CoroutineScope(Dispatchers.IO)
 ) : BitmapLoader {
-
-    private val imageLoader = ImageLoader.Builder(context)
-        .allowHardware(false)
-        .build()
 
     override fun supportsMimeType(mimeType: String): Boolean {
         val type = mimeType.lowercase()
@@ -71,10 +68,20 @@ class CoilBitmapLoader(
                     .size(512, 512)
                     .build()
 
-                val result = imageLoader.execute(request)
+                val result = Coil.imageLoader(context).execute(request)
                 if (result is SuccessResult) {
-                    val bitmap = result.drawable.toBitmap()
-                    future.set(bitmap)
+                    val rawBitmap = result.drawable.toBitmap()
+                    val finalBitmap = if (
+                        YouTubeArtworkUtils.isYouTubeThumbnailUrl(uri.toString()) &&
+                        rawBitmap.width > rawBitmap.height
+                    ) {
+                        val side = rawBitmap.height
+                        val left = (rawBitmap.width - side) / 2
+                        Bitmap.createBitmap(rawBitmap, left, 0, side, side)
+                    } else {
+                        rawBitmap
+                    }
+                    future.set(finalBitmap)
                 } else {
                     future.setException(IllegalStateException("Coil tidak dapat memuat gambar dari $uri"))
                 }

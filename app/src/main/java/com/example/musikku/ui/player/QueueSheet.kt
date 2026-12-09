@@ -1,9 +1,12 @@
 package com.example.musikku.ui.player
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,15 +23,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,23 +45,33 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import com.example.musikku.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.example.musikku.data.local.entity.SongEntity
 import com.example.musikku.ui.common.AlbumArtPlaceholder
 import com.example.musikku.ui.common.SongAlbumArt
@@ -65,6 +79,48 @@ import com.example.musikku.ui.common.LiveEqualizerIndicator
 import com.example.musikku.ui.common.rememberSheetScrollBlocker
 import com.example.musikku.ui.theme.MintGreen
 import com.example.musikku.ui.theme.TextMuted
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+
+data class QueueUpcomingEntry(
+    val stableKey: String,
+    val song: SongEntity
+)
+
+object QueueReorderHelper {
+    fun upcomingStartIndex(currentIndex: Int, queueSize: Int): Int =
+        if (currentIndex in 0 until queueSize) currentIndex + 1 else 0
+
+    fun buildUpcomingEntries(queue: List<SongEntity>, currentIndex: Int): List<QueueUpcomingEntry> {
+        val start = upcomingStartIndex(currentIndex, queue.size)
+        if (start >= queue.size) return emptyList()
+        val counts = HashMap<Long, Int>()
+        return queue.subList(start, queue.size).map { song ->
+            val occurrence = counts.getOrDefault(song.id, 0)
+            counts[song.id] = occurrence + 1
+            QueueUpcomingEntry(
+                stableKey = "up_${song.id}_$occurrence",
+                song = song
+            )
+        }
+    }
+
+    fun <T> reorderList(items: List<T>, fromIndex: Int, toIndex: Int): List<T> {
+        if (fromIndex !in items.indices || toIndex !in items.indices || fromIndex == toIndex) {
+            return items
+        }
+        val mutable = items.toMutableList()
+        val moved = mutable.removeAt(fromIndex)
+        mutable.add(toIndex, moved)
+        return mutable
+    }
+
+    fun upcomingToQueueIndex(upcomingIndex: Int, currentIndex: Int, queueSize: Int): Int? {
+        val start = upcomingStartIndex(currentIndex, queueSize)
+        val mapped = start + upcomingIndex
+        return if (upcomingIndex >= 0 && mapped in 0 until queueSize) mapped else null
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -202,7 +258,7 @@ fun QueueSheet(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Seret gagang untuk mengubah urutan. Geser ke kiri untuk menghapus.",
+                            text = "Tekan lama lagu di bagian Berikutnya lalu seret ke atas/bawah untuk mengubah urutan. Ketuk ikon gagang untuk opsi cepat.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.85f),
                             lineHeight = 16.sp
@@ -212,11 +268,186 @@ fun QueueSheet(
 
                 // ─── List Antrean ────────────────────────────────────────────────
                 val sheetScrollBlocker = rememberSheetScrollBlocker()
+                val lazyListState = rememberLazyListState()
+                val haptic = LocalHapticFeedback.current
+                val density = LocalDensity.current
+
+                val upcomingStartIndex = QueueReorderHelper.upcomingStartIndex(currentIndex, queue.size)
+                val headerCount = if (currentSong != null) 3 else 1
+
+                var displayUpcoming by remember {
+                    mutableStateOf(QueueReorderHelper.buildUpcomingEntries(queue, currentIndex))
+                }
+                var draggingKey by remember { mutableStateOf<String?>(null) }
+                var dragOriginUpcomingIndex by remember { mutableIntStateOf(-1) }
+                var dragCurrentUpcomingIndex by remember { mutableIntStateOf(-1) }
+                var draggedOffsetY by remember { mutableFloatStateOf(0f) }
+                var overscrollSpeed by remember { mutableFloatStateOf(0f) }
+
+                LaunchedEffect(queue, currentIndex, draggingKey) {
+                    if (draggingKey == null) {
+                        displayUpcoming = QueueReorderHelper.buildUpcomingEntries(queue, currentIndex)
+                    }
+                }
+
+                val latestHeaderCount by rememberUpdatedState(headerCount)
+                val latestQueue by rememberUpdatedState(queue)
+                val latestCurrentIndex by rememberUpdatedState(currentIndex)
+                val latestOnMoveQueueItem by rememberUpdatedState(onMoveQueueItem)
+
+                fun checkAndPerformSwap() {
+                    val activeKey = draggingKey ?: return
+                    val draggedInfo = lazyListState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.key == activeKey } ?: return
+
+                    val currentTop = draggedInfo.offset + draggedOffsetY
+                    val currentCenter = currentTop + draggedInfo.size / 2f
+
+                    val targetInfo = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull {
+                        it.index >= latestHeaderCount &&
+                            it.key != activeKey &&
+                            currentCenter >= it.offset &&
+                            currentCenter <= it.offset + it.size
+                    } ?: return
+
+                    val targetUpcomingIdx = targetInfo.index - latestHeaderCount
+                    if (
+                        targetUpcomingIdx in displayUpcoming.indices &&
+                        dragCurrentUpcomingIndex in displayUpcoming.indices &&
+                        targetUpcomingIdx != dragCurrentUpcomingIndex
+                    ) {
+                        val newLayoutOffset = if (targetUpcomingIdx < dragCurrentUpcomingIndex) {
+                            targetInfo.offset
+                        } else {
+                            targetInfo.offset + targetInfo.size - draggedInfo.size
+                        }
+                        val firstVisibleIndex = lazyListState.firstVisibleItemIndex
+                        val firstVisibleOffset = lazyListState.firstVisibleItemScrollOffset
+
+                        displayUpcoming = QueueReorderHelper.reorderList(
+                            displayUpcoming,
+                            dragCurrentUpcomingIndex,
+                            targetUpcomingIdx
+                        )
+                        dragCurrentUpcomingIndex = targetUpcomingIdx
+                        draggedOffsetY = currentTop - newLayoutOffset
+
+                        if (targetUpcomingIdx == 0 || firstVisibleIndex >= latestHeaderCount) {
+                            lazyListState.requestScrollToItem(firstVisibleIndex, firstVisibleOffset)
+                        }
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                }
+
+                LaunchedEffect(draggingKey) {
+                    if (draggingKey == null) return@LaunchedEffect
+                    while (isActive && draggingKey != null) {
+                        val speed = overscrollSpeed
+                        if (speed != 0f) {
+                            val scrolled = lazyListState.scrollBy(speed)
+                            if (scrolled != 0f) {
+                                draggedOffsetY += scrolled
+                                checkAndPerformSwap()
+                            }
+                        }
+                        delay(16L)
+                    }
+                }
+
                 LazyColumn(
+                    state = lazyListState,
+                    userScrollEnabled = draggingKey == null,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .nestedScroll(sheetScrollBlocker),
+                        .nestedScroll(sheetScrollBlocker)
+                        .pointerInput(Unit) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { startOffset ->
+                                    val hitItem = lazyListState.layoutInfo.visibleItemsInfo.firstOrNull {
+                                        startOffset.y.toInt() in it.offset..(it.offset + it.size)
+                                    } ?: return@detectDragGesturesAfterLongPress
+                                    if (hitItem.index < latestHeaderCount) return@detectDragGesturesAfterLongPress
+                                    val upcomingIdx = hitItem.index - latestHeaderCount
+                                    if (upcomingIdx !in displayUpcoming.indices) return@detectDragGesturesAfterLongPress
+
+                                    draggingKey = displayUpcoming[upcomingIdx].stableKey
+                                    dragOriginUpcomingIndex = upcomingIdx
+                                    dragCurrentUpcomingIndex = upcomingIdx
+                                    draggedOffsetY = 0f
+                                    overscrollSpeed = 0f
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                                onDrag = { change, dragAmount ->
+                                    val activeKey = draggingKey ?: return@detectDragGesturesAfterLongPress
+                                    change.consume()
+                                    draggedOffsetY += dragAmount.y
+                                    checkAndPerformSwap()
+
+                                    val draggedInfo = lazyListState.layoutInfo.visibleItemsInfo
+                                        .firstOrNull { it.key == activeKey }
+                                    if (draggedInfo == null) {
+                                        overscrollSpeed = 0f
+                                        return@detectDragGesturesAfterLongPress
+                                    }
+
+                                    val edgeZonePx = with(density) { 80.dp.toPx() }
+                                    val maxSpeedPx = with(density) { 18.dp.toPx() }
+                                    val viewportStart = lazyListState.layoutInfo.viewportStartOffset.toFloat()
+                                    val viewportEnd = lazyListState.layoutInfo.viewportEndOffset.toFloat()
+                                    val visualTop = draggedInfo.offset + draggedOffsetY
+                                    val visualBottom = visualTop + draggedInfo.size
+
+                                    overscrollSpeed = when {
+                                        visualTop < viewportStart + edgeZonePx &&
+                                            (lazyListState.firstVisibleItemIndex > 0 || lazyListState.firstVisibleItemScrollOffset > 0) -> {
+                                            val ratio = ((viewportStart + edgeZonePx - visualTop) / edgeZonePx).coerceIn(0f, 1f)
+                                            -maxSpeedPx * ratio
+                                        }
+                                        visualBottom > viewportEnd - edgeZonePx && lazyListState.canScrollForward -> {
+                                            val ratio = ((visualBottom - (viewportEnd - edgeZonePx)) / edgeZonePx).coerceIn(0f, 1f)
+                                            maxSpeedPx * ratio
+                                        }
+                                        else -> 0f
+                                    }
+                                },
+                                onDragEnd = {
+                                    val fromIdx = dragOriginUpcomingIndex
+                                    val toIdx = dragCurrentUpcomingIndex
+                                    if (fromIdx >= 0 && toIdx >= 0 && fromIdx != toIdx) {
+                                        val fromQ = QueueReorderHelper.upcomingToQueueIndex(
+                                            fromIdx,
+                                            latestCurrentIndex,
+                                            latestQueue.size
+                                        )
+                                        val toQ = QueueReorderHelper.upcomingToQueueIndex(
+                                            toIdx,
+                                            latestCurrentIndex,
+                                            latestQueue.size
+                                        )
+                                        if (fromQ != null && toQ != null) {
+                                            latestOnMoveQueueItem(fromQ, toQ)
+                                        }
+                                    }
+                                    draggingKey = null
+                                    dragOriginUpcomingIndex = -1
+                                    dragCurrentUpcomingIndex = -1
+                                    draggedOffsetY = 0f
+                                    overscrollSpeed = 0f
+                                },
+                                onDragCancel = {
+                                    displayUpcoming = QueueReorderHelper.buildUpcomingEntries(
+                                        latestQueue,
+                                        latestCurrentIndex
+                                    )
+                                    draggingKey = null
+                                    dragOriginUpcomingIndex = -1
+                                    dragCurrentUpcomingIndex = -1
+                                    draggedOffsetY = 0f
+                                    overscrollSpeed = 0f
+                                }
+                            )
+                        },
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     // ─── Section 1: SEDANG DIPUTAR ───────────────────────────────
@@ -303,7 +534,7 @@ fun QueueSheet(
                     }
 
                     // ─── Section 2: BERIKUTNYA ───────────────────────────────────
-                    val upcomingCount = (queue.size - 1 - currentIndex).coerceAtLeast(0)
+                    val upcomingCount = displayUpcoming.size
                     item(key = "upcoming_section_header") {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -328,20 +559,55 @@ fun QueueSheet(
                     }
 
                     itemsIndexed(
-                        items = queue,
-                        key = { index, song -> "${song.id}_$index" }
-                    ) { index, song ->
-                        if (index != currentIndex) {
-                            QueueSongItemCard(
-                                song = song,
-                                canMoveUp = index > 0,
-                                canMoveDown = index < queue.lastIndex,
-                                onClick = { onPlayQueueItem(index) },
-                                onMoveUp = { onMoveQueueItem(index, index - 1) },
-                                onMoveDown = { onMoveQueueItem(index, index + 1) },
-                                onRemove = { onRemoveQueueItem(index) }
-                            )
+                        items = displayUpcoming,
+                        key = { _, entry -> entry.stableKey }
+                    ) { upcomingIdx, entry ->
+                        val isDragging = draggingKey == entry.stableKey
+                        val queueIndex = upcomingStartIndex + upcomingIdx
+                        val liftScale by animateFloatAsState(
+                            targetValue = if (isDragging) 1.03f else 1f,
+                            label = "queueDragScale"
+                        )
+                        val itemModifier = if (isDragging) {
+                            Modifier
+                                .zIndex(1f)
+                                .graphicsLayer {
+                                    translationY = draggedOffsetY
+                                    scaleX = liftScale
+                                    scaleY = liftScale
+                                    shadowElevation = with(density) { 14.dp.toPx() }
+                                }
+                        } else {
+                            Modifier.animateItem()
                         }
+
+                        QueueSongItemCard(
+                            song = entry.song,
+                            isDragging = isDragging,
+                            canMoveUp = upcomingIdx > 0,
+                            canMoveDown = upcomingIdx < displayUpcoming.lastIndex,
+                            onClick = {
+                                if (draggingKey == null && queueIndex in queue.indices) {
+                                    onPlayQueueItem(queueIndex)
+                                }
+                            },
+                            onMoveUp = {
+                                if (queueIndex > upcomingStartIndex && queueIndex in queue.indices) {
+                                    onMoveQueueItem(queueIndex, queueIndex - 1)
+                                }
+                            },
+                            onMoveDown = {
+                                if (queueIndex < queue.lastIndex) {
+                                    onMoveQueueItem(queueIndex, queueIndex + 1)
+                                }
+                            },
+                            onRemove = {
+                                if (queueIndex in queue.indices) {
+                                    onRemoveQueueItem(queueIndex)
+                                }
+                            },
+                            modifier = itemModifier
+                        )
                     }
                 }
 
@@ -415,21 +681,29 @@ fun QueueSheet(
 @Composable
 private fun QueueSongItemCard(
     song: SongEntity,
+    isDragging: Boolean = false,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onClick: () -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
     Card(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.07f)),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isDragging) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.07f)
+        ),
+        border = if (isDragging) {
+            BorderStroke(1.5.dp, Color.White.copy(alpha = 0.55f))
+        } else {
+            BorderStroke(1.dp, Color.White.copy(alpha = 0.12f))
+        },
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -477,9 +751,9 @@ private fun QueueSongItemCard(
             Box {
                 IconButton(onClick = { showMenu = true }) {
                     Icon(
-                        imageVector = Icons.Default.Menu,
+                        imageVector = Icons.Default.DragHandle,
                         contentDescription = "Ubah Urutan",
-                        tint = Color.White.copy(alpha = 0.65f),
+                        tint = if (isDragging) Color.White else Color.White.copy(alpha = 0.65f),
                         modifier = Modifier.size(22.dp)
                     )
                 }

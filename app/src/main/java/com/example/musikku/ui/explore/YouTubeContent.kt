@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NorthWest
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.QueueMusic
@@ -53,6 +55,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.example.musikku.ui.theme.FavoriteRed
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -104,6 +107,7 @@ fun YouTubeContent(
     onRemoveRecentSearch: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
     onSearch: (String) -> Unit,
+    onQueryInputChanged: (String) -> Unit = {},
     onPlay: (YouTubeSearchItemDto) -> Unit,
     onAddToQueue: (YouTubeSearchItemDto) -> Unit,
     onAddToPlaylist: (YouTubeSearchItemDto) -> Unit,
@@ -141,6 +145,11 @@ fun YouTubeContent(
     }
 
     val displayItems = if (state.query.isBlank()) state.trendingTracks else state.results
+    val trimmedInput = searchInput.trim()
+    val isTypingLive = trimmedInput.length >= 2 &&
+        !trimmedInput.equals(state.query.trim(), ignoreCase = true) &&
+        !trimmedInput.contains("open.spotify.com", ignoreCase = true) &&
+        !trimmedInput.startsWith("spotify:", ignoreCase = true)
 
     // Deteksi Infinite Scroll saat pengguna scroll mendekati ujung daftar
     val shouldLoadMore by remember {
@@ -171,7 +180,10 @@ fun YouTubeContent(
             Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                 TextField(
                     value = searchInput,
-                    onValueChange = { searchInput = it },
+                    onValueChange = {
+                        searchInput = it
+                        onQueryInputChanged(it)
+                    },
                     placeholder = { Text(stringResource(R.string.explore_search_hint), color = Color(0xFF7E807E), fontSize = 14.sp) },
                     leadingIcon = {
                         Icon(
@@ -185,6 +197,7 @@ fun YouTubeContent(
                             IconButton(onClick = {
                                 searchInput = ""
                                 selectedGenre = "🔥 Trending"
+                                onQueryInputChanged("")
                                 onSearch("")
                             }) {
                                 Icon(
@@ -217,6 +230,202 @@ fun YouTubeContent(
             }
         }
 
+        if (isTypingLive && isOnline) {
+            item(key = "yt_live_suggestions_panel") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xE6111216),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // 1. Saran kata kunci / koreksi ejaan (gaya Spotify)
+                        state.suggestions.forEach { suggestion ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        searchInput = suggestion
+                                        selectedGenre = ""
+                                        focusManager.clearFocus()
+                                        onSearch(suggestion)
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text(
+                                    text = suggestion,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        searchInput = suggestion
+                                        onQueryInputChanged(suggestion)
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.NorthWest,
+                                        contentDescription = "Isi kata kunci",
+                                        tint = TextMuted,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (state.suggestions.isNotEmpty() && (state.instantResults.isNotEmpty() || state.isLoadingInstant)) {
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                        }
+
+                        // 2. Hasil lagu instan saat mengetik (tanpa tekan Enter)
+                        if (state.isLoadingInstant && state.instantResults.isEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    color = ElectricLime,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Mencari lagu...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextMuted
+                                )
+                            }
+                        } else {
+                            state.instantResults.forEach { item ->
+                                val isResolvingThis = state.isLoadingStreamId == item.videoId
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            focusManager.clearFocus()
+                                            onPlay(item)
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(Color(0xFF191B20))
+                                    ) {
+                                        AsyncImage(
+                                            model = item.thumbnailUrl,
+                                            contentDescription = item.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        if (isResolvingThis) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(Color.Black.copy(alpha = 0.55f))
+                                            ) {
+                                                CircularProgressIndicator(
+                                                    color = ElectricLime,
+                                                    strokeWidth = 2.dp,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.width(12.dp))
+
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        val artistName = item.author?.ifBlank { "YouTube Music" } ?: "YouTube Music"
+                                        Text(
+                                            text = "Lagu • $artistName",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    IconButton(
+                                        onClick = { onAddToPlaylist(item) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.AddCircleOutline,
+                                            contentDescription = "Tambah ke Playlist",
+                                            tint = Color.White.copy(alpha = 0.75f),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!state.isLoadingInstant || state.instantResults.isNotEmpty() || state.suggestions.isNotEmpty()) {
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        focusManager.clearFocus()
+                                        onSearch(trimmedInput)
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = "Lihat semua hasil untuk \"$trimmedInput\"",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = ElectricLime,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
         // ─── 1a. Tombol Cepat Impor Spotify ──────────────────────────────────────
         item(key = "yt_spotify_import_pill") {
             Row(
@@ -632,6 +841,7 @@ fun YouTubeContent(
                     }
                 }
             }
+        }
         }
     }
 }

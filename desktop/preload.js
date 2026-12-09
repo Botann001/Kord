@@ -23,8 +23,11 @@ contextBridge.exposeInMainWorld('elektronAPI', {
 
   // Online Streaming & Downloader Tools
   onlineSearch: (query) => ipcRenderer.invoke('online-search', query),
+  youtubeSuggest: (query) => ipcRenderer.invoke('youtube-suggest', query),
+  youtubeInstantSearch: (query) => ipcRenderer.invoke('youtube-instant-search', query),
   resolveStreamUrl: (youtubeId) => ipcRenderer.invoke('resolve-stream-url', youtubeId),
   downloadTrack: (track) => ipcRenderer.invoke('online-download', track),
+  cancelDownload: (trackId) => ipcRenderer.invoke('cancel-download', trackId),
   openDownloadsFolder: () => ipcRenderer.invoke('open-downloads-folder'),
   getDownloadsFolder: () => ipcRenderer.invoke('get-downloads-folder'),
   deleteSongFile: (filePath) => ipcRenderer.invoke('delete-song-file', filePath),
