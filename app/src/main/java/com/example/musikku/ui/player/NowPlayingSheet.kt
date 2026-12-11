@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -19,6 +20,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,22 +79,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -152,7 +161,10 @@ fun NowPlayingSheet(
     onShuffleQueue: () -> Unit = onToggleShuffle
 ) {
     val song = playbackState.currentSong ?: return
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismissThresholdPx = with(density) { 140.dp.toPx() }
+    val sheetOffsetY = remember { Animatable(0f) }
     var showQueue by remember { mutableStateOf(false) }
     var showSleepTimerDialog by remember { mutableStateOf(false) }
     var showCoverOptionsDialog by remember { mutableStateOf(false) }
@@ -166,6 +178,9 @@ fun NowPlayingSheet(
 
     BackHandler(enabled = showLyricsDialog) {
         showLyricsDialog = false
+    }
+    BackHandler(enabled = !showLyricsDialog && !showQueue) {
+        onDismiss()
     }
 
     val pickImageLauncher = rememberLauncherForActivityResult(
@@ -193,62 +208,106 @@ fun NowPlayingSheet(
         meshPalette.colors.firstOrNull()?.tuned() ?: Color(0xFF8E8E93)
     }
 
-    val backdropScale by animateFloatAsState(
-        targetValue = if (playbackState.isPlaying) 1.04f else 1.0f,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 120f),
-        label = "backdropScale"
-    )
+    val latestOnDismiss by rememberUpdatedState(onDismiss)
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        sheetMaxWidth = Dp.Unspecified,
-        shape = RectangleShape,
-        containerColor = Color.Transparent,
-        scrimColor = Color.Black.copy(alpha = 0.65f),
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        dragHandle = null
+    // Render langsung di dalam Activity window (bukan Dialog ModalBottomSheet) agar 100% full edge-to-edge
+    // tanpa celah hitam di sisi kiri & ikon status bar tetap putih tajam.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = sheetOffsetY.value
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+            .pointerInput(showLyricsDialog) {
+                if (showLyricsDialog) return@pointerInput
+                detectVerticalDragGestures(
+                    onVerticalDrag = { _, dragAmount ->
+                        val next = (sheetOffsetY.value + dragAmount).coerceAtLeast(0f)
+                        coroutineScope.launch {
+                            sheetOffsetY.snapTo(next)
+                        }
+                    },
+                    onDragEnd = {
+                        coroutineScope.launch {
+                            if (sheetOffsetY.value >= dismissThresholdPx) {
+                                latestOnDismiss()
+                            } else {
+                                sheetOffsetY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f)
+                                )
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        coroutineScope.launch {
+                            sheetOffsetY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f)
+                            )
+                        }
+                    }
+                )
+            }
     ) {
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
-            // Layer 1: Ambient Mesh Gradient Background full edge-to-edge (dasar & fallback)
+            // Layer 1: Ambient Mesh Gradient Background full edge-to-edge (tanpa garis kapsul saat Full Cover)
             MeshGradientBackground(
                 palette = meshPalette,
-                trackKey = song.id
+                trackKey = song.id,
+                showGlassCapsules = !showFullBackdrop
             )
 
-            // Layer 1b: Full-Screen Album Art Backdrop ketika mode Full Cover aktif
+            // Layer 1b: Full-Width Edge-to-Edge Album Art mulai langsung dari tepi atas (y=0), rasio 1:1 utuh
             androidx.compose.animation.AnimatedVisibility(
                 visible = showFullBackdrop,
                 enter = fadeIn(tween(320)),
                 exit = fadeOut(tween(260)),
                 modifier = Modifier.fillMaxSize()
             ) {
-                AsyncImage(
-                    model = song.albumArtUri,
-                    contentDescription = "Cover Album ${song.album}",
-                    contentScale = ContentScale.Crop,
-                    onError = { isImageError = true },
-                    onSuccess = { isImageError = false },
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = backdropScale
-                            scaleY = backdropScale
-                        }
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AsyncImage(
+                        model = song.albumArtUri,
+                        contentDescription = "Cover Album ${song.album}",
+                        contentScale = ContentScale.Crop,
+                        onError = { isImageError = true },
+                        onSuccess = { isImageError = false },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0.00f to Color.Black,
+                                        0.68f to Color.Black,
+                                        0.86f to Color.Black.copy(alpha = 0.35f),
+                                        1.00f to Color.Transparent
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
+                    )
+                }
             }
 
-            // Layer 2: Scrim adaptif agar teks, seekbar & kontrol tetap kontras di atas artwork terang
+            // Layer 2: Scrim adaptif agar status bar, tombol atas, dan kontrol bawah selalu tajam terbaca
             val scrimBrush = if (showFullBackdrop) {
                 Brush.verticalGradient(
-                    0.00f to Color.Black.copy(alpha = 0.42f),
-                    0.24f to Color.Black.copy(alpha = 0.06f),
-                    0.48f to Color.Black.copy(alpha = 0.14f),
-                    0.68f to Color.Black.copy(alpha = 0.62f),
-                    0.86f to Color.Black.copy(alpha = 0.84f),
-                    1.00f to Color.Black.copy(alpha = 0.92f)
+                    0.00f to Color.Black.copy(alpha = 0.34f),
+                    0.16f to Color.Black.copy(alpha = 0.04f),
+                    0.46f to Color.Transparent,
+                    0.66f to Color.Black.copy(alpha = 0.45f),
+                    0.86f to Color.Black.copy(alpha = 0.72f),
+                    1.00f to Color.Black.copy(alpha = 0.82f)
                 )
             } else {
                 Brush.verticalGradient(

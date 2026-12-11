@@ -112,7 +112,8 @@ fun MeshGradientBackground(
     modifier: Modifier = Modifier,
     trackKey: Any? = null,
     driftMillis: Int = 8_000,
-    transitionMillis: Int = 1_200
+    transitionMillis: Int = 1_200,
+    showGlassCapsules: Boolean = true
 ) {
     val tuned = remember(palette.colors) {
         (palette.colors.ifEmpty { FallbackColors } + FallbackColors)
@@ -187,45 +188,47 @@ fun MeshGradientBackground(
                 )
             )
 
-            val strokeWidth = 1.dp.toPx()
-            GlassCapsules.forEach { capsule ->
-                val left = size.width * capsule.xFraction
-                val top = size.height * capsule.topFraction
-                val width = size.width * capsule.widthFraction
-                val height = size.height * capsule.heightFraction
-                val radius = CornerRadius(width / 2f, width / 2f)
-                val fillColors = if (capsule.glowAtBottom) {
-                    listOf(Color.White.copy(alpha = 0.01f), Color.White.copy(alpha = capsule.peakAlpha))
-                } else {
-                    listOf(Color.White.copy(alpha = capsule.peakAlpha), Color.White.copy(alpha = 0.01f))
-                }
-                val strokeColors = if (capsule.glowAtBottom) {
-                    listOf(Color.White.copy(alpha = 0.02f), Color.White.copy(alpha = capsule.borderAlpha))
-                } else {
-                    listOf(Color.White.copy(alpha = capsule.borderAlpha), Color.White.copy(alpha = 0.02f))
-                }
+            if (showGlassCapsules) {
+                val strokeWidth = 1.dp.toPx()
+                GlassCapsules.forEach { capsule ->
+                    val left = size.width * capsule.xFraction
+                    val top = size.height * capsule.topFraction
+                    val width = size.width * capsule.widthFraction
+                    val height = size.height * capsule.heightFraction
+                    val radius = CornerRadius(width / 2f, width / 2f)
+                    val fillColors = if (capsule.glowAtBottom) {
+                        listOf(Color.White.copy(alpha = 0.01f), Color.White.copy(alpha = capsule.peakAlpha))
+                    } else {
+                        listOf(Color.White.copy(alpha = capsule.peakAlpha), Color.White.copy(alpha = 0.01f))
+                    }
+                    val strokeColors = if (capsule.glowAtBottom) {
+                        listOf(Color.White.copy(alpha = 0.02f), Color.White.copy(alpha = capsule.borderAlpha))
+                    } else {
+                        listOf(Color.White.copy(alpha = capsule.borderAlpha), Color.White.copy(alpha = 0.02f))
+                    }
 
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = fillColors,
-                        startY = top,
-                        endY = top + height
-                    ),
-                    topLeft = Offset(left, top),
-                    size = Size(width, height),
-                    cornerRadius = radius
-                )
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = strokeColors,
-                        startY = top,
-                        endY = top + height
-                    ),
-                    topLeft = Offset(left, top),
-                    size = Size(width, height),
-                    cornerRadius = radius,
-                    style = Stroke(width = strokeWidth)
-                )
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = fillColors,
+                            startY = top,
+                            endY = top + height
+                        ),
+                        topLeft = Offset(left, top),
+                        size = Size(width, height),
+                        cornerRadius = radius
+                    )
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = strokeColors,
+                            startY = top,
+                            endY = top + height
+                        ),
+                        topLeft = Offset(left, top),
+                        size = Size(width, height),
+                        cornerRadius = radius,
+                        style = Stroke(width = strokeWidth)
+                    )
+                }
             }
         }
     }

@@ -765,48 +765,58 @@ fun LibraryScreen(
         )
     }
 
-    // Sheet Pemutar Penuh (Now Playing) & Antrean
-    if (showNowPlaying && playbackState.currentSong != null) {
-        val currentSongId = playbackState.currentSong?.id ?: -1L
-        val isCurrentDownloading = uiState.youTubeState.downloadingIds.contains(currentSongId) ||
-            uiState.jamendoState.downloadingIds.contains(currentSongId) ||
-            uiState.youTubeState.downloadProgress.containsKey(currentSongId) ||
-            uiState.jamendoState.downloadProgress.containsKey(currentSongId)
-        val currentDownloadProgress = uiState.youTubeState.downloadProgress[currentSongId]
-            ?: uiState.jamendoState.downloadProgress[currentSongId] ?: 0
-        NowPlayingSheet(
-            playbackState = playbackState,
-            isFavorite = uiState.favoriteSongIds.contains(currentSongId),
-            onToggleFavorite = { viewModel.toggleFavorite(currentSongId) },
-            onDismiss = { showNowPlaying = false },
-            onPlayPause = viewModel::playPause,
-            onNext = viewModel::skipToNext,
-            onPrevious = viewModel::skipToPrevious,
-            onSeekTo = viewModel::seekTo,
-            onToggleShuffle = viewModel::toggleShuffle,
-            onToggleRepeat = viewModel::toggleRepeatMode,
-            onPlayQueueItem = viewModel::playQueueItem,
-            onRemoveQueueItem = viewModel::removeQueueItem,
-            onMoveQueueItem = viewModel::moveQueueItem,
-            onSetSleepTimer = viewModel::setSleepTimer,
-            onCancelSleepTimer = viewModel::cancelSleepTimer,
-            onUpdateAlbumCover = { songId, uri ->
-                viewModel.updateAlbumCover(songId, uri, context)
-            },
-            onRemoveAlbumCover = { songId ->
-                viewModel.removeCustomAlbumCover(songId)
-            },
-            onDeleteSong = { songToDelete = it },
-            isDownloading = isCurrentDownloading,
-            downloadProgress = currentDownloadProgress,
-            onDownload = viewModel::downloadCurrentPlayingSong,
-            onCancelDownload = viewModel::cancelCurrentPlayingDownload,
-            lyricsState = lyricsState,
-            onRetryLyrics = { viewModel.fetchLyrics() },
-            isFullScreenCover = nowPlayingFullCover,
-            onToggleFullScreenCover = viewModel::setNowPlayingFullCover,
-            onShuffleQueue = viewModel::shuffleQueue
-        )
+    // Sheet Pemutar Penuh (Now Playing) & Antrean — overlay penuh dalam Activity window (zero side gap)
+    androidx.compose.animation.AnimatedVisibility(
+        visible = showNowPlaying && playbackState.currentSong != null,
+        enter = androidx.compose.animation.slideInVertically(
+            animationSpec = tween(durationMillis = 280)
+        ) { it } + fadeIn(animationSpec = tween(durationMillis = 200)),
+        exit = androidx.compose.animation.slideOutVertically(
+            animationSpec = tween(durationMillis = 240)
+        ) { it } + fadeOut(animationSpec = tween(durationMillis = 180))
+    ) {
+        if (playbackState.currentSong != null) {
+            val currentSongId = playbackState.currentSong?.id ?: -1L
+            val isCurrentDownloading = uiState.youTubeState.downloadingIds.contains(currentSongId) ||
+                uiState.jamendoState.downloadingIds.contains(currentSongId) ||
+                uiState.youTubeState.downloadProgress.containsKey(currentSongId) ||
+                uiState.jamendoState.downloadProgress.containsKey(currentSongId)
+            val currentDownloadProgress = uiState.youTubeState.downloadProgress[currentSongId]
+                ?: uiState.jamendoState.downloadProgress[currentSongId] ?: 0
+            NowPlayingSheet(
+                playbackState = playbackState,
+                isFavorite = uiState.favoriteSongIds.contains(currentSongId),
+                onToggleFavorite = { viewModel.toggleFavorite(currentSongId) },
+                onDismiss = { showNowPlaying = false },
+                onPlayPause = viewModel::playPause,
+                onNext = viewModel::skipToNext,
+                onPrevious = viewModel::skipToPrevious,
+                onSeekTo = viewModel::seekTo,
+                onToggleShuffle = viewModel::toggleShuffle,
+                onToggleRepeat = viewModel::toggleRepeatMode,
+                onPlayQueueItem = viewModel::playQueueItem,
+                onRemoveQueueItem = viewModel::removeQueueItem,
+                onMoveQueueItem = viewModel::moveQueueItem,
+                onSetSleepTimer = viewModel::setSleepTimer,
+                onCancelSleepTimer = viewModel::cancelSleepTimer,
+                onUpdateAlbumCover = { songId, uri ->
+                    viewModel.updateAlbumCover(songId, uri, context)
+                },
+                onRemoveAlbumCover = { songId ->
+                    viewModel.removeCustomAlbumCover(songId)
+                },
+                onDeleteSong = { songToDelete = it },
+                isDownloading = isCurrentDownloading,
+                downloadProgress = currentDownloadProgress,
+                onDownload = viewModel::downloadCurrentPlayingSong,
+                onCancelDownload = viewModel::cancelCurrentPlayingDownload,
+                lyricsState = lyricsState,
+                onRetryLyrics = { viewModel.fetchLyrics() },
+                isFullScreenCover = nowPlayingFullCover,
+                onToggleFullScreenCover = viewModel::setNowPlayingFullCover,
+                onShuffleQueue = viewModel::shuffleQueue
+            )
+        }
     }
 
     // Dialog Tempel Link Spotify
